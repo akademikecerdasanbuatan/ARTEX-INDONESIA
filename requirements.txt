@@ -1,0 +1,20 @@
+# Control plane itself has ZERO hard runtime dependencies (pure stdlib),
+# so it is easy to audit. The lines below are optional, for the pieces you
+# choose to wire up.
+
+# Required for Fase 2 (YAML loader + console launcher). The Fase 1 core
+# and its demo still run with zero dependencies.
+PyYAML>=6.0
+
+# --- optional, only if you implement an LLMPlanner subclass -------------
+# anthropic>=0.40      # if you back the planner with Claude
+# openai>=1.40         # or another provider
+
+# --- dev: run the regression suite (Fase 5) -----------------------------
+# pytest>=8.0          # python -m pytest  (60 tests)
+
+# --- external assessment tools are NOT python packages ------------------
+# Install separately and keep on PATH; the adapters shell out to them:
+#   nmap     -> service discovery        (ACTIVE_LOW)
+#   nuclei   -> templated CVE detection  (ACTIVE_LOW)
+# The control plane runs fully in DRY-RUN without any of them installed.

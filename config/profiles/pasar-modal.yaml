@@ -1,0 +1,45 @@
+# =====================================================================
+# PROFIL: PASAR MODAL (Perusahaan Efek/Kustodian/Penyelenggara) — template.
+# Mahkota: KETERSEDIAAN sistem perdagangan. Uji aktif HANYA di luar jam
+# bursa; sistem matching/settlement & order routing masuk deny-list.
+# =====================================================================
+engagement_id: "ENG-CM-YYYY-NN"
+client_name: "PT Sekuritas/Kustodian <...>"
+authorized_by: "<Jabatan penandatangan>"
+authorization_ref: "<nomor surat tugas>"
+valid_from: "2026-01-01T00:00:00+07:00"
+valid_until: "2026-01-31T23:59:59+07:00"
+
+scope_rules:
+  - { kind: domain,     pattern: "uat.trade.efek.example", allow: true, note: "platform trading online UAT" }
+  - { kind: url_prefix, pattern: "https://uat.trade.efek.example/api/", allow: true }
+  - { kind: cidr,       pattern: "10.200.30.0/24", allow: true, note: "digital twin" }
+  # LARANG — sistem inti perdagangan/penyelesaian
+  - { kind: host,       pattern: "10.2.0.5",  allow: false, note: "matching/order engine" }
+  - { kind: cidr,       pattern: "10.2.0.0/24", allow: false, note: "segmen perdagangan & routing order" }
+  - { kind: host,       pattern: "10.2.1.10", allow: false, note: "koneksi ke bursa/kliring/KSEI" }
+  - { kind: domain,     pattern: "prod.trade.efek.example", allow: false, note: "trading produksi" }
+
+max_auto_tier: "ACTIVE_LOW"
+forbidden_tiers: ["DESTRUCTIVE"]
+excluded_http_methods: ["DELETE", "PUT", "PATCH", "POST"]   # POST bisa=kirim order -> kecualikan di prod
+allowed_windows: ["09:00-13:00"]        # LUAR jam bursa (UTC); sesuaikan ke pasca-sesi WIB
+max_requests_per_second: 2.0            # sangat konservatif demi ketersediaan
+emergency_contact: "soc@efek.example / Trading Ops"
+
+seed_hosts:
+  - "uat.trade.efek.example"
+
+sandbox:
+  enabled: true
+  require_twin_at_tier: "ACTIVE_HIGH"
+  provider: "null"
+  twin_scope: ["10.200.30.0/24"]
+  net_mappings:
+    - { prod_cidr: "10.2.0.0/24", twin_cidr: "10.200.30.0/24" }
+  isolation_note: "Twin perdagangan tanpa koneksi ke bursa/kliring; order tak pernah nyata."
+
+siem:
+  jsonl: true
+  cef_syslog: true
+  webhook: { enabled: false, url: "", auth_header: "" }

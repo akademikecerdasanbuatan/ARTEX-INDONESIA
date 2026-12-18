@@ -1,0 +1,33 @@
+# Engagement DEMO untuk konsol (lab, offline, dry-run).
+# Tanpa allowed_windows agar recon auto-allow saat demo; satu aksi
+# ACTIVE_HIGH sengaja diajukan planner demo untuk menguji antrean approval.
+engagement_id: "ENG-DEMO-CONSOLE"
+client_name: "Bank Lab (contoh)"
+authorized_by: "Kepala Divisi Keamanan Informasi"
+authorization_ref: "ST/2026/12/019"
+valid_from: "2026-01-01T00:00:00+00:00"
+valid_until: "2027-01-01T00:00:00+00:00"
+
+scope_rules:
+  - { kind: cidr,   pattern: "10.10.0.0/24", allow: true,  note: "segmen lab" }
+  - { kind: domain, pattern: "lab.bank.example", allow: true }
+  - { kind: host,   pattern: "10.10.0.254", allow: false, note: "core switch - jangan disentuh" }
+
+max_auto_tier: "ACTIVE_LOW"
+forbidden_tiers: ["DESTRUCTIVE"]
+excluded_http_methods: ["DELETE", "PUT", "PATCH"]
+allowed_windows: []
+max_requests_per_second: 5.0
+emergency_contact: "soc@lab.bank.example"
+
+seed_hosts:
+  - "10.10.0.10"
+  - "10.10.0.254"      # di-scope tapi di-deny: akan ditolak otomatis
+
+siem:
+  jsonl: true
+  cef_syslog: true
+  webhook:
+    enabled: false
+    url: ""
+    auth_header: ""

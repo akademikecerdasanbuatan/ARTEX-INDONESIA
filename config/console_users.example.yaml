@@ -1,0 +1,30 @@
+# Konfigurasi auth konsol (CONTOH — ganti password & secret untuk produksi).
+# Hash dibuat dengan: python -m artex_id.server.auth hash "<password>"
+# Secret sesi diambil dari env (ARTEX_CONSOLE_SECRET), bukan dari file ini.
+auth:
+  mode: builtin                 # builtin | proxy_header
+  session_secret_env: ARTEX_CONSOLE_SECRET
+  session_ttl_seconds: 28800    # 8 jam
+  users:
+    # demo login: viewer1 / viewer123  (peran viewer) — GANTI untuk produksi
+    - username: viewer1
+      role: viewer
+      password_hash: "pbkdf2_sha256$200000$59af47be146681cf3fdb4b8e87d752f8$922cb76eda7e289fc64567c79d89cba494442fa41508aefed4bb961a1d6ee940"
+    # demo login: lead1 / lead123  (peran approver) — GANTI untuk produksi
+    - username: lead1
+      role: approver
+      password_hash: "pbkdf2_sha256$200000$d53680a60fd07adf234c91619da3852a$53d8b14d1579b770770ad0e25f4649c46b073c9b52e7f3e2e2d1ac8457e0e05d"
+    # demo login: admin1 / admin123  (peran admin) — GANTI untuk produksi
+    - username: admin1
+      role: admin
+      password_hash: "pbkdf2_sha256$200000$96ca8c0be513a90fa252548ae1610949$fba4bb0c2513a9e1a1bae4777fce77e67877c92cef75dc7c1bc324956818ae88"
+
+  # Mode SSO untuk SOC: nonaktifkan builtin, pakai reverse proxy (oauth2-proxy/OIDC)
+  # yang menambahkan header identitas. Lihat deploy/nginx.conf.example.
+  proxy_header:
+    user_header: X-Forwarded-User
+    groups_header: X-Forwarded-Groups
+    group_role_map:
+      soc-admin: admin
+      soc-lead: approver
+      soc-analyst: viewer

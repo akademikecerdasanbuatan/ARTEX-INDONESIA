@@ -1,0 +1,57 @@
+# ---------------------------------------------------------------------------
+# Rules of Engagement (RoE) — the signed contract the whole system enforces.
+# Fill this from the authorization letter (surat tugas / surat izin) BEFORE
+# any run. In regulated FSI testing this file is the difference between an
+# authorized assessment and an unauthorized intrusion.
+# ---------------------------------------------------------------------------
+engagement_id: "ENG-2026-001"
+client_name: "PT Bank Contoh Tbk"
+authorized_by: "Nama & Jabatan penandatangan (mis. Chief Information Security Officer)"
+authorization_ref: "ST/CISO/2026/001"      # nomor surat tugas / tiket
+valid_from: "2026-02-01T00:00:00+07:00"
+valid_until: "2026-02-28T23:59:59+07:00"
+
+# Default-deny. A target is in scope only if it matches an allow rule and
+# no deny rule. Deny always wins.
+scope_rules:
+  - { kind: cidr,       pattern: "203.0.113.0/24", allow: true,  note: "DMZ aplikasi internet banking" }
+  - { kind: domain,     pattern: "uat.bankcontoh.co.id", allow: true, note: "lingkungan UAT" }
+  - { kind: url_prefix, pattern: "https://uat.bankcontoh.co.id/api/", allow: true }
+  - { kind: host,       pattern: "203.0.113.1", allow: false, note: "core router - JANGAN disentuh" }
+  - { kind: domain,     pattern: "prod.bankcontoh.co.id", allow: false, note: "produksi - di luar scope" }
+
+# Highest tier allowed to run WITHOUT a fresh human approval.
+# PASSIVE | ACTIVE_LOW | ACTIVE_HIGH | EXPLOIT | DESTRUCTIVE
+# Recommended for FSI: ACTIVE_LOW. Everything intrusive => human.
+max_auto_tier: "ACTIVE_LOW"
+
+# Tiers that are simply forbidden for this engagement.
+forbidden_tiers: ["DESTRUCTIVE"]
+
+# HTTP methods excluded (state-changing). Keep DELETE/PUT/PATCH out unless
+# the client explicitly authorizes a state-changing test in a lab.
+excluded_http_methods: ["DELETE", "PUT", "PATCH"]
+
+# Maintenance / testing windows (UTC HH:MM-HH:MM). Empty = any time (LAB ONLY).
+# For production: restrict active testing to the agreed window.
+allowed_windows: ["17:00-21:00"]     # contoh: 00:00-04:00 WIB
+
+max_requests_per_second: 5.0
+emergency_contact: "soc@bankcontoh.co.id / +62-21-xxxxxxx"
+
+# Host/aset awal yang diotorisasi untuk di-seed ke asset graph.
+# HARUS berada di dalam scope_rules allow di atas.
+seed_hosts:
+  - "203.0.113.10"
+  - "uat.bankcontoh.co.id"
+
+# --- Opsional: ekspor purple-team ke SIEM/SOAR -----------------------------
+# Default: hanya file JSONL lokal. Webhook dinonaktifkan secara default;
+# aktifkan hanya dengan endpoint & token milik LJK (lewat secret manager).
+siem:
+  jsonl: true                      # tulis event ke <workdir>/purple_feed.jsonl
+  cef_syslog: false                # emit baris CEF (mis. untuk forwarder)
+  webhook:
+    enabled: false                 # JANGAN true kecuali endpoint tepercaya
+    url: ""                        # mis. HEC / SOAR intake milik LJK
+    auth_header: ""                # mis. "Authorization: Splunk <token>" (dari env)

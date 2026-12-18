@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Test / tooling caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Runtime / engagement artifacts (never commit real data)
+*.jsonl
+STOP
+workdir/
+artexid_*/
+
+# Local secrets & real configs (keep only *.example.*)
+config/console_users.yaml
+config/engagement.yaml
+.env
+
+# OS
+.DS_Store

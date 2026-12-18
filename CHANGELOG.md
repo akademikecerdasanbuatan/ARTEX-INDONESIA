@@ -1,0 +1,97 @@
+# Changelog — ARTEX-ID
+
+Semua perubahan penting pada proyek ini. Format mengikuti
+[Keep a Changelog](https://keepachangelog.com/); versi mengikuti
+[SemVer](https://semver.org/). Setiap fase roadmap `docs/BLUEPRINT.md`
+menambah kapabilitas **tanpa melemahkan** empat gate inti (scope, policy,
+approval, audit).
+
+Prinsip yang tak berubah lintas versi: **orchestration, not autonomy** —
+model boleh menalar & mengusulkan; hanya control plane deterministik +
+manusia yang memutuskan eksekusi. Control plane **tidak memuat kode
+eksploitasi**.
+
+---
+
+## [0.5.0] — 2026-12-19 — Fase 5: Pengerasan
+### Added
+- Autentikasi antar-agen (`agentauth.py`): envelope HMAC-SHA256
+  `{agent_id, nonce, ts, sig}` pada tiap `ActionRequest`, diverifikasi
+  orchestrator terhadap `AgentRegistry`. Anti-replay (nonce sekali pakai +
+  jendela timestamp 300 dtk) dan trust berbasis peran (hanya `planner` boleh
+  mengajukan aksi). Opt-in via `agent_auth=` + `SignedPlanner`.
+- Field `ActionRequest.auth_envelope` (di luar konten yang ditandatangani).
+- Suite regresi `pytest` (`tests/`, 60 tes) yang mengunci seluruh perilaku
+  gate; `pytest.ini`.
+- `docs/FASE5.md`.
+### Fixed
+- `EvidenceStore` dulu menserialisasi enum via `str()` sehingga temuan gagal
+  di-reload dari disk; kini diserialisasi lewat `.value` (ditemukan oleh
+  suite regresi yang baru).
+### Security
+- Komponen jahat / pesan tersuntik tanpa kunci terdaftar tak bisa
+  menyelundupkan `ActionRequest`; dibuang sebelum pipeline + tercatat audit.
+
+## [0.4.0] — 2026-12-19 — Fase 4: Sandbox & profil subsektor
+### Added
+- Sandbox/digital-twin (`sandbox.py`): uji tier berisiko (≥ ACTIVE_HIGH)
+  ditolak terhadap produksi dan dialihkan ke twin terisolasi; target ditulis
+  ulang prod→twin sebelum eksekusi, dibuktikan twin, original+twin diaudit.
+  Provider `null` dan `docker-compose`.
+- Lima profil subsektor siap pakai (`config/profiles/`): perbankan, asuransi,
+  pasar-modal, sistem-pembayaran, fintech — scope + deny-list + window +
+  rate-limit + konfigurasi twin per subsektor. Helper `profiles.py`.
+- `load_sandbox()` di loader; `deploy/twin-compose.example.yml` (network
+  `internal`); `docs/SANDBOX.md`, `docs/PROFILES.md`.
+### Changed
+- PolicyEngine & Orchestrator menerima `sandbox=`; `run_console.py` menerima
+  `--profile`.
+### Security
+- Aksi berisiko hanya bisa berjalan di twin terisolasi, atau tidak sama
+  sekali. Deny-list diperiksa sebelum sandbox (deny absolut).
+
+## [0.3.0] — 2026-12-19 — Fase 3: LLMPlanner & konsol multi-pengguna
+### Added
+- `GuardedLLMPlanner` (`llm/`): planner model nyata dengan guardrail anti
+  prompt-injection — fencing observasi untrusted ber-nonce, sanitasi,
+  kontrak output JSON fail-closed, allowlist tool non-exploit, plafon tier,
+  taint→approval. `AnthropicPlanner`, `MockLLMPlanner`.
+- Autentikasi + RBAC konsol (`server/auth.py`): peran viewer<approver<admin;
+  mode `builtin` (PBKDF2 + cookie sesi HMAC) dan `proxy_header` (SSO). Approver
+  yang diaudit = identitas terautentikasi. Layar login di SPA.
+- `deploy/nginx.conf.example` (oauth2-proxy + TLS); `docs/FASE3.md`.
+### Changed
+- Field `ActionRequest.provenance`; PolicyEngine memaksa approval untuk
+  proposal tainted. `run_console.py` menerima `--auth`, `--planner`.
+### Security
+- Otoritas planner dibatasi oleh konstruksi: model terkompromikan pun tak
+  bisa memicu aksi tak aman.
+
+## [0.2.0] — 2026-12-19 — Fase 2: Konsol & SIEM/SOAR
+### Added
+- Konsol web yang dapat diperiksa (`server/`): live asset graph, purple-team
+  feed, antrean approval, kill switch. `WebApprovalGate` yang memblokir
+  worker sampai manusia memutuskan.
+- Konektor SIEM/SOAR (`connectors/`): sink JSONL, CEF, webhook (off default);
+  `telemetry.PurpleEvent` ber-correlation-ID untuk purple-teaming.
+- YAML loader (`config_loader.py`) fail-closed; `config/demo.yaml`;
+  `docs/FASE2.md`.
+### Changed
+- Orchestrator mengemit telemetry di tiap keputusan/approval/aksi.
+
+## [0.1.0] — 2026-12-19 — Fase 1: Control plane
+### Added
+- Control plane inti: `models`, `scope` (default-deny), `policy` (gate
+  deterministik non-LLM), `approval` (manusia di jalur), `audit` (hash-chain +
+  verify), `evidence` (confirmed vs hypothesis), `graph` (asset + exploration),
+  `planner` (RuleBased + antarmuka LLM), `workers` (recon_nmap, web_nuclei,
+  manual), `orchestrator` (loop + pipeline gate), `report`.
+- Model tier risiko (PASSIVE…DESTRUCTIVE); dry-run default; kill switch.
+- Dokumentasi: `BLUEPRINT.md`, `COMPLIANCE-MAPPING.md` (POJK/SEOJK/BI/BSSN/PDP),
+  `THREAT-MODEL.md`, `SAFETY-MODEL.md`; `examples/run_demo.py`.
+
+[0.5.0]: #050--2026-12-19--fase-5-pengerasan
+[0.4.0]: #040--2026-12-19--fase-4-sandbox--profil-subsektor
+[0.3.0]: #030--2026-12-19--fase-3-llmplanner--konsol-multi-pengguna
+[0.2.0]: #020--2026-12-19--fase-2-konsol--siemsoar
+[0.1.0]: #010--2026-12-19--fase-1-control-plane

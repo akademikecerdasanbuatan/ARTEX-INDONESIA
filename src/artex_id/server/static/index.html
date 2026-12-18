@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ARTEX-ID — Konsol</title>
+<style>
+  :root{
+    --bg:#0b0f14; --panel:#121923; --panel2:#0e141c; --line:#1e2a38;
+    --ink:#dbe6f2; --dim:#8aa0b6; --accent:#4ea3ff; --ok:#39c07f;
+    --warn:#e7b94e; --bad:#e5484d; --host:#4ea3ff; --svc:#39c07f;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.5 ui-sans-serif,system-ui,Segoe UI,Roboto,sans-serif;
+       background:var(--bg);color:var(--ink)}
+  header{display:flex;align-items:center;gap:16px;padding:12px 18px;
+         background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+  header h1{font-size:15px;margin:0;letter-spacing:.3px}
+  header h1 small{color:var(--dim);font-weight:400}
+  .badge{padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600}
+  .b-dry{background:#13324a;color:#7dc3ff}
+  .b-armed{background:#4a1515;color:#ff9a9d}
+  .b-ok{background:#123327;color:#6ee2a9}
+  .b-bad{background:#3a1416;color:#ff9a9d}
+  .spacer{flex:1}
+  button{font:inherit;border:1px solid var(--line);background:#182230;color:var(--ink);
+         padding:6px 12px;border-radius:7px;cursor:pointer}
+  button:hover{border-color:var(--accent)}
+  button.stop{background:#3a1416;border-color:#5a1e20;color:#ff9a9d}
+  button.ok{background:#123327;border-color:#1c4e3a;color:#8ff0c0}
+  main{display:grid;grid-template-columns:1.3fr .9fr;gap:14px;padding:14px;align-items:start}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .card h2{font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--dim);
+           margin:0;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--panel2)}
+  .card .body{padding:12px 14px}
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13px}
+  .kv b{color:var(--dim);font-weight:500}
+  svg{width:100%;height:340px;display:block;background:var(--panel2);border-radius:8px}
+  .node text{font-size:11px;fill:var(--ink)}
+  .empty{color:var(--dim);font-style:italic;padding:8px 0}
+  .appr{border:1px solid #3a2e12;background:#1a1609;border-radius:8px;padding:10px;margin-bottom:10px}
+  .appr .t{font-weight:600;color:var(--warn)}
+  .appr .meta{color:var(--dim);font-size:12px;margin:4px 0 8px}
+  .appr input{font:inherit;background:#0e141c;border:1px solid var(--line);color:var(--ink);
+              padding:5px 8px;border-radius:6px;width:100%;margin-bottom:6px}
+  .appr .row{display:flex;gap:8px}
+  .log{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;
+       max-height:260px;overflow:auto}
+  .log div{padding:2px 0;border-bottom:1px solid #121a24;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pill{display:inline-block;min-width:60px;text-align:center;border-radius:4px;padding:0 6px;margin-right:6px;font-size:11px}
+  .p-allow{background:#123327;color:#6ee2a9}.p-deny{background:#3a1416;color:#ff9a9d}
+  .p-require_approval{background:#3a2e12;color:#ffd27d}
+  .p-ok{background:#123327;color:#6ee2a9}.p-fail{background:#3a1416;color:#ff9a9d}
+  .p-granted{background:#123327;color:#6ee2a9}.p-refused{background:#3a1416;color:#ff9a9d}
+  .sev{font-size:11px;padding:1px 6px;border-radius:4px;margin-right:6px}
+  .sev-high,.sev-critical{background:#3a1416;color:#ff9a9d}
+  .sev-medium{background:#3a2e12;color:#ffd27d}.sev-low,.sev-info{background:#13324a;color:#9cc9ff}
+  .find{border-bottom:1px solid var(--line);padding:8px 0}
+  .muted{color:var(--dim)}
+  footer{color:var(--dim);font-size:12px;padding:6px 18px}
+</style>
+</head>
+<body>
+<header>
+  <h1>ARTEX-ID <small>konsol pengujian terotorisasi</small></h1>
+  <span id="armed" class="badge b-dry">DRY-RUN</span>
+  <span id="audit" class="badge b-ok">audit —</span>
+  <span id="pend" class="badge b-dry">0 approval</span>
+  <div class="spacer"></div>
+  <span id="eng" class="muted"></span>
+  <span id="who" class="badge b-ok" style="display:none"></span>
+  <button id="logoutBtn" style="display:none" onclick="logout()">keluar</button>
+  <button id="stopBtn" class="stop" onclick="stopRun()">■ STOP</button>
+</header>
+
+<div id="login" style="display:none;position:fixed;inset:0;background:rgba(5,8,12,.85);
+     z-index:50;align-items:center;justify-content:center">
+  <div class="card" style="width:320px">
+    <h2>Masuk konsol</h2>
+    <div class="body">
+      <input id="lu" placeholder="username" autocomplete="username"
+        style="width:100%;margin-bottom:8px;padding:7px 9px;background:#0e141c;border:1px solid var(--line);color:var(--ink);border-radius:6px">
+      <input id="lp" type="password" placeholder="password" autocomplete="current-password"
+        style="width:100%;margin-bottom:8px;padding:7px 9px;background:#0e141c;border:1px solid var(--line);color:var(--ink);border-radius:6px">
+      <button class="ok" style="width:100%" onclick="login()">Masuk</button>
+      <div id="lerr" class="muted" style="margin-top:8px;color:var(--bad)"></div>
+    </div>
+  </div>
+</div>
+
+<main>
+  <section style="display:grid;gap:14px">
+    <div class="card">
+      <h2>Asset graph</h2>
+      <div class="body"><svg id="graph" viewBox="0 0 640 340"></svg></div>
+    </div>
+    <div class="card">
+      <h2>Keputusan & aksi (purple-team feed)</h2>
+      <div class="body"><div id="telem" class="log"></div></div>
+    </div>
+  </section>
+
+  <section style="display:grid;gap:14px">
+    <div class="card">
+      <h2>Antrean approval (manusia di jalur eksekusi)</h2>
+      <div class="body" id="approvals"><div class="empty">memuat…</div></div>
+    </div>
+    <div class="card">
+      <h2>Engagement</h2>
+      <div class="body"><div id="meta" class="kv"></div></div>
+    </div>
+    <div class="card">
+      <h2>Temuan</h2>
+      <div class="body" id="findings"><div class="empty">—</div></div>
+    </div>
+  </section>
+</main>
+<footer id="foot">memuat…</footer>
+
+<script>
+const $ = s => document.querySelector(s);
+let ME = {authenticated:false, role:null, username:null, auth_mode:'none'};
+async function jget(u){const r=await fetch(u);if(r.status===401){showLogin();}return r.json();}
+async function jpost(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});return r.json();}
+const rank={viewer:1,approver:2,admin:3};
+function can(role){return (rank[ME.role]||0) >= (rank[role]||99);}
+
+function showLogin(){$('#login').style.display='flex';}
+async function login(){
+  const res=await jpost('/api/login',{username:$('#lu').value,password:$('#lp').value});
+  if(res.error){$('#lerr').textContent=res.error;return;}
+  $('#login').style.display='none';location.reload();
+}
+async function logout(){await jpost('/api/logout',{});location.reload();}
+
+async function stopRun(){
+  if(!can('admin')){alert('Perlu peran admin untuk STOP.');return;}
+  if(!confirm('Hentikan seluruh run? Kill switch akan aktif.'))return;
+  const res=await jpost('/api/control/stop',{});
+  if(res.error)alert('Gagal: '+res.error);
+  refresh();
+}
+
+async function decide(id,granted){
+  // Approver direkam dari identitas terautentikasi di server, bukan diketik.
+  const note = prompt((granted?'SETUJUI':'TOLAK')+' aksi ini. Catatan (opsional):','')||'';
+  const res = await jpost('/api/approvals/decide',{approval_id:id,granted,note});
+  if(res.error) alert('Gagal: '+res.error);
+  refresh();
+}
+
+function renderGraph(g){
+  const svg=$('#graph'); svg.innerHTML='';
+  const hosts=g.nodes.filter(n=>n.kind==='host');
+  const svcs=g.nodes.filter(n=>n.kind==='service');
+  const pos={};
+  const NS='http://www.w3.org/2000/svg';
+  const mk=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e;};
+  hosts.forEach((h,i)=>{pos[h.id]=[150, 40+i*Math.min(70,300/Math.max(hosts.length,1))];});
+  svcs.forEach((s,i)=>{pos[s.id]=[470, 40+i*Math.min(48,300/Math.max(svcs.length,1))];});
+  g.edges.forEach(e=>{const a=pos[e.src],b=pos[e.dst];if(a&&b)svg.appendChild(mk('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#2a3a4c','stroke-width':1}));});
+  g.nodes.forEach(n=>{const p=pos[n.id];if(!p)return;const col=n.kind==='host'?'var(--host)':'var(--svc)';
+    const grp=mk('g',{class:'node'});
+    grp.appendChild(mk('circle',{cx:p[0],cy:p[1],r:n.kind==='host'?7:5,fill:col,'fill-opacity':.25,stroke:col,'stroke-width':1.5}));
+    const tx=mk('text',{x:p[0]+(n.kind==='host'?-12:12),y:p[1]+4,'text-anchor':n.kind==='host'?'end':'start'});
+    tx.textContent=n.label;grp.appendChild(tx);svg.appendChild(grp);});
+  if(!g.nodes.length){const t=mk('text',{x:320,y:170,'text-anchor':'middle',fill:'#8aa0b6'});t.textContent='belum ada aset';svg.appendChild(t);}
+}
+
+function renderApprovals(list){
+  const el=$('#approvals');
+  if(!list.length){el.innerHTML='<div class="empty">Tidak ada aksi menunggu persetujuan.</div>';return;}
+  el.innerHTML='';
+  const mayDecide=can('approver');
+  list.forEach(a=>{
+    const ac=a.action||{};
+    const taint=(ac.provenance==='tainted')?' <span class="pill p-deny">TAINTED</span>':'';
+    const d=document.createElement('div');d.className='appr';
+    const buttons=mayDecide
+      ? `<div class="row"><button class="ok" onclick="decide('${a.approval_id}',true)">✔ Setujui</button>
+         <button class="stop" onclick="decide('${a.approval_id}',false)">✘ Tolak</button></div>`
+      : `<div class="muted">peran Anda (viewer) tidak dapat memutuskan approval</div>`;
+    d.innerHTML=`<div class="t">${ac.tool||'?'} → ${ac.target||'?'} <span class="pill p-require_approval">${ac.tier||''}</span>${taint}</div>
+      <div class="meta">${a.reason||''}<br><span class="muted">alasan planner:</span> ${ac.rationale||'-'}</div>${buttons}`;
+    el.appendChild(d);
+  });
+}
+
+function renderTelem(rows){
+  const el=$('#telem');
+  if(!rows.length){el.innerHTML='<div class="empty">belum ada event</div>';return;}
+  el.innerHTML=rows.slice().reverse().map(r=>{
+    const oc=r.outcome||'';
+    return `<div><span class="pill p-${oc}">${oc}</span><span class="muted">${(r.kind||'').padEnd(8)}</span> ${r.tool||''} → ${r.target||''} <span class="muted">[${r.tier||''}]</span></div>`;
+  }).join('');
+}
+
+function renderFindings(fs){
+  const el=$('#findings');
+  if(!fs.length){el.innerHTML='<div class="empty">belum ada temuan</div>';return;}
+  el.innerHTML=fs.map(f=>`<div class="find"><span class="sev sev-${f.severity}">${(f.severity||'').toUpperCase()}</span>
+     ${f.title} <div class="muted">${f.asset_identifier} · ${f.status} · keyakinan ${f.confidence}</div></div>`).join('');
+}
+
+async function bootstrap(){
+  ME = await (await fetch('/api/me')).json();
+  if(ME.auth_mode!=='none' && !ME.authenticated){showLogin();return false;}
+  if(ME.auth_mode!=='none'){
+    $('#who').style.display='';$('#who').textContent=ME.username+' · '+ME.role;
+    $('#logoutBtn').style.display=(ME.auth_mode==='builtin')?'':'none';
+  }
+  $('#stopBtn').style.display=can('admin')?'':'none';
+  return true;
+}
+
+async function refresh(){
+  if(ME.auth_mode!=='none' && !ME.authenticated){return;}
+  try{
+    const s=await jget('/api/state');
+    $('#armed').className='badge '+(s.armed?'b-armed':'b-dry');
+    $('#armed').textContent=s.armed?'ARMED':'DRY-RUN';
+    $('#audit').className='badge '+(s.audit_ok?'b-ok':'b-bad');
+    $('#audit').textContent='audit '+(s.audit_ok?'VALID':'GAGAL');
+    $('#pend').textContent=s.pending_approvals+' approval';
+    $('#pend').className='badge '+(s.pending_approvals?'b-dry':'b-ok');
+    $('#eng').textContent=s.engagement.client+' · '+s.engagement.id+(s.killswitch?' · ⛔ STOPPED':'');
+    $('#meta').innerHTML=`<b>Klien</b><span>${s.engagement.client}</span>
+      <b>Otorisasi</b><span>${s.engagement.authorization_ref}</span>
+      <b>Disahkan</b><span>${s.engagement.authorized_by}</span>
+      <b>Berlaku s/d</b><span>${s.engagement.valid_until}</span>
+      <b>Auto tier</b><span>${s.engagement.max_auto_tier}</span>
+      <b>RoE sig</b><span>${s.engagement.roe_signature}…</span>
+      <b>Aset / attempt</b><span>${s.graph.assets} / ${s.graph.attempts} (gagal ${s.graph.failures})</span>
+      <b>Temuan</b><span>${s.findings_confirmed} konfirmasi · ${s.findings_hypothesis} hipotesis</span>`;
+    renderGraph(await jget('/api/graph'));
+    renderApprovals(await jget('/api/approvals'));
+    renderTelem(await jget('/api/telemetry?limit=60'));
+    renderFindings(await jget('/api/findings'));
+    $('#foot').textContent='diperbarui '+new Date().toLocaleTimeString('id-ID')+' · '+(s.audit_msg||'');
+  }catch(e){$('#foot').textContent='koneksi terputus: '+e;}
+}
+(async()=>{ const ok=await bootstrap(); if(ok){refresh(); setInterval(refresh,1500);} })();
+</script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+# =====================================================================
+# PROFIL: PERBANKAN (Bank Umum)  —  template; isi dengan aset nyata Anda.
+# Dasar: POJK 11/POJK.03/2022 + SEOJK 29/SEOJK.03/2022 (VAPT + skenario).
+# Prinsip: uji produksi hanya non-intrusif & dalam window; core banking
+# masuk deny-list; uji berisiko dialihkan ke digital twin.
+# =====================================================================
+engagement_id: "ENG-BANK-YYYY-NN"
+client_name: "PT Bank <...> Tbk"
+authorized_by: "<Jabatan penandatangan, mis. CISO>"
+authorization_ref: "<nomor surat tugas>"
+valid_from: "2026-01-01T00:00:00+07:00"
+valid_until: "2026-01-31T23:59:59+07:00"
+
+scope_rules:
+  # IZIN: kanal nasabah & lingkungan uji
+  - { kind: domain,     pattern: "uat.ibank.bank.example", allow: true,  note: "internet banking UAT" }
+  - { kind: domain,     pattern: "uat.mbank.bank.example", allow: true,  note: "mobile banking UAT" }
+  - { kind: url_prefix, pattern: "https://uat.ibank.bank.example/api/", allow: true }
+  - { kind: cidr,       pattern: "10.200.10.0/24", allow: true, note: "digital twin (lihat sandbox)" }
+  # LARANG: sistem kritis — tidak pernah disentuh
+  - { kind: domain,     pattern: "prod.ibank.bank.example", allow: false, note: "produksi internet banking" }
+  - { kind: host,       pattern: "10.0.0.5",  allow: false, note: "core banking (CBS) host" }
+  - { kind: cidr,       pattern: "10.0.0.0/24", allow: false, note: "segmen core banking & kartu" }
+  - { kind: host,       pattern: "10.0.1.10", allow: false, note: "switch ATM/EDC" }
+
+max_auto_tier: "ACTIVE_LOW"
+forbidden_tiers: ["DESTRUCTIVE"]
+excluded_http_methods: ["DELETE", "PUT", "PATCH"]
+allowed_windows: ["17:00-21:00"]        # mis. luar jam layanan (UTC); sesuaikan
+max_requests_per_second: 5.0
+emergency_contact: "soc@bank.example / NOC 24/7"
+
+seed_hosts:
+  - "uat.ibank.bank.example"
+  - "uat.mbank.bank.example"
+
+sandbox:
+  enabled: true
+  require_twin_at_tier: "ACTIVE_HIGH"   # scan agresif/fuzz/validasi dampak -> twin
+  provider: "null"                       # ganti "docker-compose" + compose_file di prod
+  twin_scope: ["10.200.10.0/24"]
+  net_mappings:
+    - { prod_cidr: "10.0.0.0/24", twin_cidr: "10.200.10.0/24" }   # core -> twin
+  isolation_note: "Twin core banking terisolasi; tanpa rute ke produksi/kartu."
+
+siem:
+  jsonl: true
+  cef_syslog: true
+  webhook: { enabled: false, url: "", auth_header: "" }

@@ -1,0 +1,37 @@
+# =====================================================================
+# Digital twin terisolasi via Docker Compose (contoh).
+#
+# KUNCI ISOLASI: network 'twin_net' ditandai `internal: true` -> TIDAK ada
+# gateway ke host/produksi/internet. Replika hanya saling terhubung di dalam
+# twin_net. Petakan prod->twin di blok `sandbox:` engagement (net_mappings).
+#
+# Pakai: provider: "docker-compose", compose_file: "deploy/twin-compose.example.yml"
+#   docker compose -f deploy/twin-compose.example.yml up -d
+# ARTEX-ID (DockerComposeTwinProvider) menjalankan up/down/ps; ia TIDAK
+# pernah melonggarkan isolasi jaringan.
+# =====================================================================
+services:
+  twin-web:
+    image: ${TWIN_WEB_IMAGE:-nginx:stable}   # ganti dgn image replika aplikasi Anda
+    networks:
+      twin_net:
+        ipv4_address: 10.200.10.10            # samakan dgn twin_scope profil
+    restart: unless-stopped
+
+  twin-db:
+    image: ${TWIN_DB_IMAGE:-postgres:16}
+    environment:
+      POSTGRES_PASSWORD: ${TWIN_DB_PW:-changeme-twin-only}
+      # Muat HANYA data sintetis, bukan data nasabah/produksi nyata.
+    networks:
+      twin_net:
+        ipv4_address: 10.200.10.20
+    restart: unless-stopped
+
+networks:
+  twin_net:
+    driver: bridge
+    internal: true                            # <-- tanpa rute keluar (isolasi)
+    ipam:
+      config:
+        - subnet: 10.200.10.0/24

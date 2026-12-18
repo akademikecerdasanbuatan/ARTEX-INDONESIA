@@ -1,0 +1,46 @@
+# =====================================================================
+# PROFIL: FINTECH / ITSK (termasuk LPBBTI/P2P, bank digital) — template.
+# Dasar: POJK 3/2024 + Pedoman Keamanan Siber ITSK/LPBBTI (2024).
+# Karakter: API-first, cloud-native, Open API (SNAP), IAM/OAuth sentral.
+# =====================================================================
+engagement_id: "ENG-FTECH-YYYY-NN"
+client_name: "PT <Penyelenggara ITSK>"
+authorized_by: "<Jabatan penandatangan>"
+authorization_ref: "<nomor surat tugas>"
+valid_from: "2026-01-01T00:00:00+07:00"
+valid_until: "2026-01-31T23:59:59+07:00"
+
+scope_rules:
+  - { kind: domain,     pattern: "staging.api.fintech.example", allow: true, note: "API staging (SNAP)" }
+  - { kind: url_prefix, pattern: "https://staging.api.fintech.example/", allow: true }
+  - { kind: domain,     pattern: "staging.app.fintech.example", allow: true, note: "web/app staging" }
+  - { kind: cidr,       pattern: "10.200.50.0/24", allow: true, note: "digital twin" }
+  # LARANG
+  - { kind: domain,     pattern: "api.fintech.example", allow: false, note: "API produksi" }
+  - { kind: host,       pattern: "10.4.0.5", allow: false, note: "IdP/IAM (OAuth) produksi" }
+  - { kind: cidr,       pattern: "10.4.0.0/24", allow: false, note: "segmen data & ledger produksi" }
+
+max_auto_tier: "ACTIVE_LOW"
+forbidden_tiers: ["DESTRUCTIVE"]
+excluded_http_methods: ["DELETE", "PUT", "PATCH"]
+allowed_windows: []                     # staging: fleksibel; isi window bila menyentuh prod
+max_requests_per_second: 8.0
+emergency_contact: "soc@fintech.example / on-call eng"
+
+seed_hosts:
+  - "staging.api.fintech.example"
+  - "staging.app.fintech.example"
+
+sandbox:
+  enabled: true
+  require_twin_at_tier: "ACTIVE_HIGH"
+  provider: "null"                       # cloud: bisa dipetakan ke namespace/VPC terisolasi
+  twin_scope: ["10.200.50.0/24"]
+  net_mappings:
+    - { prod_cidr: "10.4.0.0/24", twin_cidr: "10.200.50.0/24" }
+  isolation_note: "Twin = namespace/VPC terisolasi tanpa akses ke ledger/IdP produksi."
+
+siem:
+  jsonl: true
+  cef_syslog: true
+  webhook: { enabled: false, url: "", auth_header: "" }

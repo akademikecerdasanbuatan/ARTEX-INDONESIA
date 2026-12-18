@@ -1,0 +1,46 @@
+# =====================================================================
+# PROFIL: SISTEM PEMBAYARAN (PJP/PIP) — template.
+# Diawasi Bank Indonesia (PBI Sistem Pembayaran + PADG). Jalur settlement,
+# switching, dan koneksi ke BI-FAST/SKNBI/RTGS masuk deny-list mutlak.
+# Rate-limit sangat ketat; koordinasi BI untuk uji apa pun di produksi.
+# =====================================================================
+engagement_id: "ENG-PAY-YYYY-NN"
+client_name: "PT <Penyelenggara Jasa Pembayaran>"
+authorized_by: "<Jabatan penandatangan>"
+authorization_ref: "<nomor surat tugas>"
+valid_from: "2026-01-01T00:00:00+07:00"
+valid_until: "2026-01-31T23:59:59+07:00"
+
+scope_rules:
+  - { kind: domain,     pattern: "sandbox.api.pay.example", allow: true, note: "sandbox API merchant/PJP" }
+  - { kind: url_prefix, pattern: "https://sandbox.api.pay.example/v1/", allow: true }
+  - { kind: cidr,       pattern: "10.200.40.0/24", allow: true, note: "digital twin" }
+  # LARANG — jalur dana & koneksi sistem pembayaran nasional
+  - { kind: host,       pattern: "10.3.0.5",  allow: false, note: "settlement/switching engine" }
+  - { kind: cidr,       pattern: "10.3.0.0/24", allow: false, note: "segmen core payment/switching" }
+  - { kind: host,       pattern: "10.3.1.10", allow: false, note: "gateway BI-FAST/SKNBI/RTGS" }
+  - { kind: domain,     pattern: "prod.api.pay.example", allow: false, note: "API pembayaran produksi" }
+
+max_auto_tier: "ACTIVE_LOW"
+forbidden_tiers: ["EXPLOIT", "DESTRUCTIVE"]   # lebih ketat: eksploitasi hanya di twin via EXPLOIT? -> dilarang di prod
+excluded_http_methods: ["DELETE", "PUT", "PATCH", "POST"]   # POST=transaksi -> kecualikan di prod
+allowed_windows: ["18:00-20:00"]
+max_requests_per_second: 1.0            # paling konservatif
+emergency_contact: "soc@pay.example / koordinasi pengawas BI"
+
+seed_hosts:
+  - "sandbox.api.pay.example"
+
+sandbox:
+  enabled: true
+  require_twin_at_tier: "ACTIVE_HIGH"
+  provider: "null"
+  twin_scope: ["10.200.40.0/24"]
+  net_mappings:
+    - { prod_cidr: "10.3.0.0/24", twin_cidr: "10.200.40.0/24" }
+  isolation_note: "Twin switching tanpa koneksi BI-FAST/RTGS; tidak ada perpindahan dana nyata."
+
+siem:
+  jsonl: true
+  cef_syslog: true
+  webhook: { enabled: false, url: "", auth_header: "" }

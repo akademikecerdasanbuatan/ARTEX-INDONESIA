@@ -1,0 +1,46 @@
+# =====================================================================
+# PROFIL: ASURANSI (Perusahaan Asuransi/Reasuransi) — template.
+# Fokus: portal polis & klaim, integrasi pihak ketiga, PII sensitif
+# (data kesehatan/klaim) -> penekanan UU 27/2022 (PDP): minimisasi & masking.
+# =====================================================================
+engagement_id: "ENG-INS-YYYY-NN"
+client_name: "PT Asuransi <...>"
+authorized_by: "<Jabatan penandatangan>"
+authorization_ref: "<nomor surat tugas>"
+valid_from: "2026-01-01T00:00:00+07:00"
+valid_until: "2026-01-31T23:59:59+07:00"
+
+scope_rules:
+  - { kind: domain,     pattern: "uat.polis.asuransi.example", allow: true, note: "portal polis UAT" }
+  - { kind: domain,     pattern: "uat.klaim.asuransi.example", allow: true, note: "portal klaim UAT" }
+  - { kind: url_prefix, pattern: "https://uat.polis.asuransi.example/api/", allow: true }
+  - { kind: cidr,       pattern: "10.200.20.0/24", allow: true, note: "digital twin" }
+  # LARANG
+  - { kind: domain,     pattern: "prod.klaim.asuransi.example", allow: false, note: "klaim produksi (PII kesehatan)" }
+  - { kind: host,       pattern: "10.1.0.5", allow: false, note: "DB polis/nasabah (PII)" }
+  - { kind: cidr,       pattern: "10.1.0.0/24", allow: false, note: "segmen data nasabah" }
+
+max_auto_tier: "ACTIVE_LOW"
+forbidden_tiers: ["DESTRUCTIVE"]
+excluded_http_methods: ["DELETE", "PUT", "PATCH"]
+allowed_windows: ["17:00-22:00"]
+max_requests_per_second: 5.0
+emergency_contact: "soc@asuransi.example"
+
+seed_hosts:
+  - "uat.polis.asuransi.example"
+  - "uat.klaim.asuransi.example"
+
+sandbox:
+  enabled: true
+  require_twin_at_tier: "ACTIVE_HIGH"
+  provider: "null"
+  twin_scope: ["10.200.20.0/24"]
+  net_mappings:
+    - { prod_cidr: "10.1.0.0/24", twin_cidr: "10.200.20.0/24" }
+  isolation_note: "Twin berisi data sintetis, bukan PII nasabah nyata (kepatuhan PDP)."
+
+siem:
+  jsonl: true
+  cef_syslog: true
+  webhook: { enabled: false, url: "", auth_header: "" }
