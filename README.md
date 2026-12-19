@@ -211,6 +211,10 @@ Mulai dari `docs/BLUEPRINT.md`. Lalu `docs/SAFETY-MODEL.md` sebelum pernah
 meng-*arm*. `THREAT-MODEL.md` menjelaskan cara mengamankan agennya sendiri.
 
 ## Lisensi & tanggung jawab
+Proprietary — Hak Cipta © 2026 Akademi Kecerdasan Buatan Indonesia (AKBI),
+seluruh hak dilindungi. Lihat [`LICENSE`](LICENSE); penggunaan di luar yang
+diizinkan tertulis oleh AKBI dilarang.
+
 Hanya untuk pengujian **terotorisasi**. Anda bertanggung jawab memastikan
 izin tertulis, scope yang benar, dan kepatuhan pada hukum yang berlaku
 (a.l. UU ITE, UU PDP) dan ketentuan OJK/BI/BSSN.
