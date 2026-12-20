@@ -1,6 +1,6 @@
 # ARTEX-INDONESIA (ARTEX-ID) — Arsitektur dalam satu halaman
 
-Platform pentest berbasis agen AI **terotorisasi & ber-gate manusia** untuk
+Platform pentest otonom berbasis agen AI **terotorisasi & teregulasi** untuk
 sektor jasa keuangan Indonesia. Posisi desain: **orchestration, not
 autonomy** — model menalar & mengusulkan; hanya control plane deterministik +
 manusia yang memutuskan eksekusi. Control plane **tidak memuat kode
