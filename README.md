@@ -1,6 +1,6 @@
-# ARTEX-ID
+# ARTEX-INDONESIA (ARTEX-ID)
 
-**Kerangka referensi untuk alat pengujian penetrasi berbasis agen AI,
+**Web app + kerangka referensi untuk alat pengujian penetrasi berbasis agen AI,
 terotorisasi dan ber-gate manusia — disesuaikan untuk sektor jasa keuangan
 Indonesia (OJK / BI / BSSN).**
 
@@ -13,6 +13,12 @@ yang tegas: **orchestration, not autonomy.**
 > Kapabilitas ditambahkan sebagai *ToolAdapter* yang membungkus alat
 > penilaian standar yang terotorisasi; pembuktian dampak adalah langkah
 > manusia yang disetujui dan di luar jalur otomatis.
+
+> **Web app (v0.6):** satu server menyajikan **situs publik** (`/`),
+> **Konsol Operator** untuk LJK/SOC (`/console`), dan **Portal Pengawas**
+> untuk OJK/BI/BSSN (`/regulator`) — merek AKBI (logo, font Anton +
+> Montserrat, palet merah-putih-emas sesuai brosur). Lihat
+> [`docs/WEBAPP.md`](docs/WEBAPP.md).
 
 > **Sampul cepat:** ringkasan arsitektur satu halaman → `ARCHITECTURE.md` ·
 > riwayat versi & fase → `CHANGELOG.md`.
@@ -51,6 +57,7 @@ artex-id/
 │  ├─ report.py                # laporan (ID) siap ekspor
 │  ├─ config_loader.py         # [Fase 2] YAML engagement -> RulesOfEngagement
 │  ├─ telemetry.py             # [Fase 2] PurpleEvent (correlation-ID)
+│  ├─ compliance.py            # [v0.6] checklist kepatuhan RoE (portal pengawas)
 │  ├─ workers/                 # ToolAdapter: recon_nmap, web_nuclei, manual
 │  ├─ connectors/              # [Fase 2] SIEM/SOAR: jsonl, cef, webhook
 │  ├─ sandbox.py               # [Fase 4] digital-twin isolation + providers
@@ -60,11 +67,15 @@ artex-id/
 │  │  ├─ prompt.py             #   fencing observasi untrusted (nonce)
 │  │  ├─ guardrails.py         #   sanitasi + validasi proposal (fail-closed)
 │  │  └─ planner.py            #   GuardedLLMPlanner, AnthropicPlanner, Mock
-│  └─ server/                  # [Fase 2/3] konsol web + auth
-│     ├─ app.py                #   backend http.server + REST API + RBAC
+│  └─ server/                  # [Fase 2/3, v0.6] web app + auth
+│     ├─ app.py                #   backend http.server + REST API + RBAC + CSP
 │     ├─ gate.py               #   approval gate blocking (diputus dari konsol)
 │     ├─ auth.py               #   [Fase 3] builtin login / proxy-header SSO
-│     └─ static/index.html     #   SPA: graph, approval queue, feed, login
+│     └─ static/
+│        ├─ index.html         #   situs publik ARTEX-INDONESIA (+ simulator gate)
+│        ├─ console.html       #   Konsol Operator: graph, approval, feed, temuan
+│        ├─ regulator.html     #   Portal Pengawas: verifikasi audit, checklist, laporan
+│        └─ assets/            #   css, js, logo AKBI, font self-hosted (OFL)
 ├─ config/
 │  ├─ engagement.example.yaml  # template RoE lengkap
 │  ├─ demo.yaml                # engagement lab untuk konsol
@@ -75,7 +86,7 @@ artex-id/
 ├─ deploy/
 │  ├─ nginx.conf.example       # [Fase 3] reverse proxy TLS + oauth2-proxy SSO
 │  └─ twin-compose.example.yml # [Fase 4] digital twin terisolasi (internal net)
-├─ tests/                      # [Fase 5] suite regresi pytest (60 tes)
+├─ tests/                      # [Fase 5, v0.6] suite regresi pytest (87 tes)
 ├─ pytest.ini
 └─ examples/
    ├─ run_demo.py              # demo end-to-end DRY-RUN, offline (Fase 1)
@@ -93,6 +104,28 @@ Demo menunjukkan: RoE + tanda tangan, scope default-deny (host di luar scope
 audit chain yang terverifikasi, dan laporan yang memisahkan temuan
 terkonfirmasi dari hipotesis. **Tidak ada paket yang keluar dari mesin.**
 
+## Web app ARTEX-INDONESIA — situs, Konsol Operator, Portal Pengawas
+
+```bash
+pip install pyyaml
+python3 examples/run_console.py --profile perbankan
+#   situs publik     ->  http://127.0.0.1:8787/
+#   konsol operator  ->  http://127.0.0.1:8787/console
+#   portal pengawas  ->  http://127.0.0.1:8787/regulator
+```
+
+| Halaman | Untuk | Isi |
+|---|---|---|
+| `/` | publik | Profil platform, **simulator pipeline gate** interaktif (lokal di peramban), kapabilitas, profil subsektor, pemetaan kepatuhan, kontak AKBI |
+| `/console` | LJK / SOC | Asset graph live, antrean approval (catatan keputusan masuk audit), feed purple-team, temuan, unduh laporan & audit, STOP |
+| `/regulator` | OJK / BI / BSSN, unit kepatuhan | **Verifikasi `audit.jsonl`** yang diserahkan LJK (hash-chain), checklist kepatuhan RoE otomatis, laporan + hash kepala audit, read-only |
+
+Keamanan: CSP ketat tanpa skrip inline, `nosniff`, anti-framing, batas
+ukuran body, penyajian aset terkurung di `static/assets/`, data server
+selalu dirender sebagai teks. Portal pengawas read-only: memverifikasi
+berkas pihak ketiga tidak menulis ke audit engagement. Detail:
+`docs/WEBAPP.md`.
+
 ## Fase 2 — Konsol web, SIEM/SOAR, YAML
 
 **Konsol yang dapat diperiksa** (live asset graph + antrean approval):
@@ -100,7 +133,7 @@ terkonfirmasi dari hipotesis. **Tidak ada paket yang keluar dari mesin.**
 ```bash
 pip install pyyaml
 python3 examples/run_console.py          # config/demo.yaml, dry-run
-# buka http://127.0.0.1:8787
+# buka http://127.0.0.1:8787/console
 ```
 
 Konsol menampilkan asset graph live, keputusan policy sebagai *purple-team
@@ -191,7 +224,7 @@ peran) sebelum pipeline. Komponen jahat/pesan tersuntik tanpa kunci terdaftar
 
 ```bash
 pip install pytest pyyaml
-python3 -m pytest            # 60 tes, hijau
+python3 -m pytest            # 87 tes, hijau
 ```
 
 Detail & cakupan: `docs/FASE5.md`.

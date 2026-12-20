@@ -1,0 +1,76 @@
+/* =====================================================================
+   ARTEX-INDONESIA — token merek (diambil dari Brosur AKBI 2026)
+   Arang gelap + merah-putih + aksen emas; Anton (display) + Montserrat.
+   Dipakai bersama oleh situs publik, konsol, dan portal pengawas.
+   Font di-host sendiri (SIL OFL 1.1, lihat assets/fonts/OFL-*.txt):
+   tidak ada permintaan ke CDN pihak ketiga.
+   ===================================================================== */
+@font-face{font-family:"Anton";font-style:normal;font-weight:400;font-display:swap;
+  src:url(../fonts/anton-latin.woff2) format("woff2")}
+@font-face{font-family:"Montserrat";font-style:normal;font-weight:300 900;font-display:swap;
+  src:url(../fonts/montserrat-latin.woff2) format("woff2")}
+@font-face{font-family:"JetBrains Mono";font-style:normal;font-weight:400 700;font-display:swap;
+  src:url(../fonts/jetbrainsmono-latin.woff2) format("woff2")}
+
+:root{
+  /* arang (panel gelap brosur) */
+  --char-950:#0f0f12; --char-900:#16151a; --char-850:#1b1a20; --char-800:#211f26;
+  --char-700:#2b2931; --char-600:#3a3741; --char-400:#6e6a76;
+  /* merah-putih */
+  --red-500:#d0202b; --red-600:#b5161f; --red-700:#8e1219; --red-800:#6a0e13; --red-900:#4a0a0e;
+  --white:#ffffff;
+  /* emas (bingkai perisai & label) */
+  --gold-300:#e6c97e; --gold-400:#d4ae5a; --gold-500:#c19a45; --gold-600:#a07c2e; --gold-700:#7d5f1f;
+  /* krem (panel terang brosur) */
+  --cream-50:#f6f3ee; --cream-100:#ece7df; --cream-200:#ddd6ca; --cream-400:#a9a091;
+  --ink-cream:#2a2420; --ink-cream-dim:#6b6258; --maroon:#3b1416;
+  /* status */
+  --ok:#3fb67b; --warn:#e2b04a; --bad:#e5484d; --info:#7aa7d9;
+
+  --font-display:"Anton","Bebas Neue","Oswald",Impact,"Arial Narrow",sans-serif;
+  --font-body:"Montserrat",ui-sans-serif,system-ui,"Segoe UI",Roboto,Arial,sans-serif;
+  --font-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+
+  --radius:4px; --radius-lg:10px;
+  --shadow:0 18px 50px -18px rgba(0,0,0,.65);
+}
+
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:var(--font-body);font-size:15px;line-height:1.6;
+  background:var(--char-900);color:#e9e6ef}
+img{max-width:100%;display:block}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--gold-400);outline-offset:2px}
+
+/* tipografi merek */
+.display{font-family:var(--font-display);font-weight:400;text-transform:uppercase;
+  letter-spacing:.005em;line-height:.95}
+.eyebrow{font-family:var(--font-body);font-weight:700;font-size:12px;
+  letter-spacing:.32em;text-transform:uppercase;color:var(--gold-400)}
+.wordmark{font-family:var(--font-display);text-transform:uppercase;letter-spacing:.01em;
+  white-space:nowrap;line-height:1}
+.wordmark .r{color:var(--red-500)}
+.mono{font-family:var(--font-mono)}
+.gold-rule{height:1px;border:0;background:linear-gradient(90deg,transparent,var(--gold-500),transparent);margin:0}
+
+/* tombol */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.55em;font:700 13px/1 var(--font-body);
+  letter-spacing:.14em;text-transform:uppercase;text-decoration:none;cursor:pointer;
+  padding:14px 22px;border-radius:var(--radius);border:1px solid transparent;
+  transition:background .15s,border-color .15s,color .15s,transform .15s}
+.btn:active{transform:translateY(1px)}
+.btn-red{background:var(--red-600);color:#fff;border-color:var(--red-500)}
+.btn-red:hover{background:var(--red-500)}
+.btn-gold{background:transparent;color:var(--gold-300);border-color:var(--gold-500)}
+.btn-gold:hover{background:rgba(193,154,69,.12)}
+.btn-ghost{background:transparent;color:#e9e6ef;border-color:var(--char-600)}
+.btn-ghost:hover{border-color:var(--gold-500)}
+.btn-sm{padding:9px 14px;font-size:11px}
+
+/* bingkai emas ala brosur */
+.frame-gold{border:1px solid var(--gold-600);border-radius:var(--radius)}
+
+[hidden]{display:none!important}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

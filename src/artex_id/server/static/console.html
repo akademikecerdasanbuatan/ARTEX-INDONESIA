@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Konsol Operator — ARTEX-INDONESIA</title>
+<meta name="theme-color" content="#16151a">
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/img/favicon-32.png">
+<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+<link rel="stylesheet" href="assets/css/brand.css">
+<link rel="stylesheet" href="assets/css/app.css">
+<script src="assets/js/common.js" defer></script>
+<script src="assets/js/console.js" defer></script>
+</head>
+<body class="app">
+<header class="topbar">
+  <a class="tb-brand" href="./" aria-label="ARTEX-INDONESIA — situs">
+    <img src="assets/img/akbi-shield-96.png" alt="" width="30" height="34">
+    <span class="wordmark">ARTEX<span class="r">-INDONESIA</span></span>
+  </a>
+  <span class="tb-app">Konsol Operator</span>
+  <nav class="tb-links" aria-label="Aplikasi">
+    <a href="console" aria-current="page">Konsol</a>
+    <a href="regulator">Portal Pengawas</a>
+    <a href="./">Situs</a>
+  </nav>
+  <span class="spacer"></span>
+  <span id="armed" class="badge b-dry">Dry-run</span>
+  <span id="audit" class="badge b-ok">Audit —</span>
+  <span id="pend" class="badge b-ok">0 approval</span>
+  <span id="who" class="badge b-user" hidden></span>
+  <button id="logoutBtn" class="btn btn-ghost btn-sm" type="button" hidden>Keluar</button>
+  <button id="stopBtn" class="btn btn-stop btn-sm" type="button" hidden>■ STOP</button>
+</header>
+
+<div id="login" class="overlay" hidden>
+  <div class="login" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+    <img src="assets/img/akbi-shield-96.png" alt="" width="74" height="84">
+    <h2 id="loginTitle">Masuk</h2>
+    <p>Konsol hanya untuk personel yang ditunjuk dalam surat tugas engagement.</p>
+    <form id="loginForm">
+      <label for="lu">Nama pengguna</label>
+      <input id="lu" type="text" autocomplete="username" required>
+      <label for="lp">Kata sandi</label>
+      <input id="lp" type="password" autocomplete="current-password" required>
+      <div class="err" id="lerr" role="alert"></div>
+      <button class="btn btn-red" type="submit">Masuk</button>
+    </form>
+  </div>
+</div>
+
+<main class="app-main">
+  <section class="col">
+    <div class="card gold">
+      <h2>Asset graph <span class="muted" id="graphSum"></span></h2>
+      <div class="body">
+        <svg id="graph" class="graph" viewBox="0 0 640 340" role="img" aria-label="Graf aset: host dan layanan yang ditemukan"></svg>
+        <div class="legend"><span><i class="lg-host"></i>host</span><span><i class="lg-svc"></i>layanan</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Keputusan &amp; aksi — purple-team feed</h2>
+      <div class="body"><div id="telem" class="log" aria-live="off"></div></div>
+    </div>
+  </section>
+
+  <section class="col">
+    <div class="card accent">
+      <h2>Antrean approval <span class="muted">manusia di jalur eksekusi</span></h2>
+      <div class="body" id="approvals"><div class="empty">memuat…</div></div>
+    </div>
+    <div class="card">
+      <h2>Engagement
+        <span class="act">
+          <a class="btn btn-ghost btn-sm" href="api/report?download=1">Laporan</a>
+          <a class="btn btn-ghost btn-sm" href="api/audit/export">Ekspor audit</a>
+        </span>
+      </h2>
+      <div class="body"><dl id="meta" class="kv"></dl></div>
+    </div>
+    <div class="card">
+      <h2>Temuan <span class="muted">terkonfirmasi ≠ hipotesis</span></h2>
+      <div class="body" id="findings"><div class="empty">—</div></div>
+    </div>
+  </section>
+</main>
+<footer class="app-foot">
+  <span id="foot">memuat…</span>
+  <span>AKBI · Orchestration, not autonomy · hanya untuk pengujian terotorisasi</span>
+</footer>
+</body>
+</html>

@@ -1,4 +1,4 @@
-# ARTEX-ID — Arsitektur dalam satu halaman
+# ARTEX-INDONESIA (ARTEX-ID) — Arsitektur dalam satu halaman
 
 Platform pentest berbasis agen AI **terotorisasi & ber-gate manusia** untuk
 sektor jasa keuangan Indonesia. Posisi desain: **orchestration, not
@@ -24,15 +24,16 @@ EXECUTION  ToolAdapter (recon_nmap, web_nuclei, manual) — dry-run default
                                  ▼
 EVIDENCE   KnowledgeGraph · EvidenceStore (confirmed≠hypothesis) · Report
 & CONSOLE  Konsol web* (graph live, antrean approval) · SIEM/SOAR feed*
+           Situs publik + Portal Pengawas (verifikasi audit, checklist)†
 ```
-\* Fase 2/3  ·  ** Fase 5  ·  *** Fase 4
+\* Fase 2/3  ·  ** Fase 5  ·  *** Fase 4  ·  † v0.6 web app
 
 ## Pipeline tiap aksi (orchestrator)
 `agent-auth** → kill switch → dedup → scope → policy → approval → (twin
 redirect***) → ToolAdapter` — lalu tulis ke graph, evidence, audit. Planner
 tak pernah memanggil execution langsung.
 
-## Invarian keamanan (dikunci oleh `tests/`, 60 tes)
+## Invarian keamanan (dikunci oleh `tests/`, 87 tes)
 1. **Default-deny scope**; deny-list absolut, diperiksa sebelum sandbox.
 2. **Tier**: hanya ≤ `max_auto_tier` auto; sisanya butuh manusia; DESTRUCTIVE
    dilarang.
@@ -56,7 +57,8 @@ tak pernah memanggil execution langsung.
 | Jejak & bukti | `audit.py` · `evidence.py` · `graph.py` · `report.py` |
 | Reasoning | `planner.py` · `llm/`* |
 | Eksekusi | `workers/` · `sandbox.py`*** |
-| Integrasi | `connectors/`* (SIEM/SOAR) · `server/`* (konsol+auth) |
+| Integrasi | `connectors/`* (SIEM/SOAR) · `server/`* (situs, konsol, portal pengawas, auth) |
+| Kepatuhan | `compliance.py`† (checklist RoE untuk pengawas) |
 | Profil | `profiles.py`, `config/profiles/`*** |
 
 ## Kepatuhan (ringkas)
@@ -69,7 +71,7 @@ pasar modal & asuransi, BSSN (IIKV), UU 27/2022 (PDP). Detail:
 ```bash
 python3 examples/run_demo.py                 # Fase 1, offline dry-run
 python3 examples/run_console.py --profile perbankan   # konsol + twin
-python3 -m pytest                            # 60 tes regresi
+python3 -m pytest                            # 87 tes regresi
 ```
 Baca urut: `docs/BLUEPRINT.md` → `SAFETY-MODEL.md` → `FASE2..5.md`.
 Riwayat versi: `CHANGELOG.md`.

@@ -20,6 +20,16 @@ server {
     ssl_certificate     /etc/ssl/artex/console.crt;
     ssl_certificate_key /etc/ssl/artex/console.key;
     ssl_protocols       TLSv1.2 TLSv1.3;
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+
+    # Portal Pengawas menerima unggahan audit.jsonl hingga 20 MB.
+    client_max_body_size 20m;
+
+    # (Opsional) Situs publik ARTEX-INDONESIA tanpa login: hanya halaman
+    # landing dan aset statisnya. Konsol, portal pengawas, dan /api/* tetap
+    # di belakang SSO lewat "location /" di bawah.
+    # location = /        { proxy_pass http://artex_console; }
+    # location /assets/   { proxy_pass http://artex_console; }
 
     # Semua request diautentikasi oauth2-proxy lebih dulu.
     location /oauth2/ {

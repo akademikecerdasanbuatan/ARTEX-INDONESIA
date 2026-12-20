@@ -13,6 +13,43 @@ eksploitasi**.
 
 ---
 
+## [0.6.0] — 2026-12-20 — Web app ARTEX-INDONESIA
+### Added
+- **Situs publik** (`/`) dengan identitas merek AKBI dari brosur: logo
+  perisai AKBI, font Anton + Montserrat (+ JetBrains Mono) yang di-host
+  sendiri (SIL OFL), palet arang–merah–putih–emas–krem. Berisi simulator
+  pipeline gate interaktif (berjalan lokal di peramban, dengan jejak
+  hash-chain SHA-256), kapabilitas, profil subsektor, pemetaan kepatuhan,
+  invarian keamanan, panduan mulai, dan kontak.
+- **Portal Pengawas** (`/regulator`, alias `/pengawas`) untuk OJK/BI/BSSN:
+  verifikasi `audit.jsonl` yang diserahkan LJK, checklist kepatuhan RoE
+  otomatis, laporan yang dirender, unduh laporan & audit. Read-only.
+- `compliance.py`: 12 pemeriksaan (surat tugas, masa berlaku, scope,
+  deny-list, window, tier, DESTRUCTIVE, metode HTTP, rate-limit, kontak
+  darurat, twin, integritas audit) dengan status pass/warn/fail.
+- API: `GET /api/compliance`, `GET /api/report[?download=1]`,
+  `GET /api/audit/export`, `POST /api/tools/verify-audit`.
+- `audit.verify_lines()`, `audit.summarize_lines()`, `AuditLog.head_hash()`;
+  laporan kini mencantumkan **hash kepala audit chain** sehingga pengawas
+  dapat mengikat laporan ke berkas audit yang tepat.
+- `docs/WEBAPP.md`; 27 tes baru (`tests/test_webapp.py`) — total 87.
+### Changed
+- Konsol dipindah ke `/console` dan didesain ulang dengan merek AKBI; catatan
+  keputusan approval diketik di kartu (tidak lagi `prompt()`), dan label
+  tier tampil sebagai nama (bukan angka).
+- `run_console.py` mencetak URL ketiga halaman.
+### Security
+- Header defensif di semua respons: CSP ketat (tanpa skrip/gaya inline),
+  `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`,
+  `Permissions-Policy`; versi Python tidak lagi diumumkan di header `Server`.
+- Penyajian berkas statis dikurung di `static/assets/` (traversal, berkas
+  tersembunyi, dan tipe tak dikenal → 404).
+- Batas ukuran body (64 KB JSON, 20 MB unggahan audit) → 413.
+- Konsol lama merender data server lewat `innerHTML` tanpa escape
+  (rationale planner/LLM bisa berisi HTML); kini semuanya dirender sebagai
+  teks.
+- Contoh nginx: HSTS dan `client_max_body_size 20m`.
+
 ## [0.5.0] — 2026-12-19 — Fase 5: Pengerasan
 ### Added
 - Autentikasi antar-agen (`agentauth.py`): envelope HMAC-SHA256

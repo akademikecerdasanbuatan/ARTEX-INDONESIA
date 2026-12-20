@@ -1,8 +1,13 @@
 """
-Inspectable console — stdlib HTTP backend, with optional auth + RBAC.
+ARTEX-INDONESIA web app — stdlib HTTP backend, with optional auth + RBAC.
+
+Pages (static shells, no auth; their data comes from /api/* below):
+  GET  /                      -> public site (landing)
+  GET  /console               -> operator console SPA (LJK / SOC)
+  GET  /regulator, /pengawas  -> supervisor portal (OJK / BI / BSSN)
+  GET  /assets/<path>         -> css/js/fonts/images (confined to static/assets)
 
 Routes (all /api/* require an authenticated identity when auth is enabled):
-  GET  /                      -> the console SPA (shell, no auth)
   GET  /api/me                -> who am I / is auth required (no hard auth)
   GET  /api/state             -> engagement meta, armed, counts, audit status
   GET  /api/graph             -> asset nodes + edges + exploration attempts
@@ -10,10 +15,17 @@ Routes (all /api/* require an authenticated identity when auth is enabled):
   GET  /api/audit?limit=N     -> recent audit events
   GET  /api/findings          -> findings (confirmed vs hypothesis)
   GET  /api/telemetry?limit=N -> recent purple-team events
+  GET  /api/compliance        -> pre-engagement checklist evaluated on the RoE
+  GET  /api/report            -> report (markdown) for OJK submission
+  GET  /api/audit/export      -> the raw hash-chained audit.jsonl (download)
+  POST /api/tools/verify-audit-> verify an uploaded audit.jsonl (body = JSONL)
   POST /api/login             -> builtin login -> session cookie
   POST /api/logout            -> clear session
   POST /api/approvals/decide  -> {approval_id, granted, note}   [role: approver]
   POST /api/control/stop      -> engage the kill switch          [role: admin]
+
+Every response carries defensive headers (strict CSP with no inline script,
+nosniff, frame-ancestors none, no-referrer). Request bodies are size-capped.
 
 RBAC: viewer < approver < admin. The approver recorded in the audit chain is
 the AUTHENTICATED identity, not a client-supplied name. With no Authenticator
@@ -25,15 +37,50 @@ import json
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import parse_qs, unquote, urlparse
 
-from ..audit import AuditLog
+from .. import compliance
+from ..audit import AuditLog, summarize_lines, verify_lines
 from ..models import AuditEvent
+from ..report import build_markdown
 from ..orchestrator import Orchestrator
 from .auth import Authenticator, Identity
 from .gate import WebApprovalGate
 
 STATIC = Path(__file__).parent / "static"
+ASSETS = STATIC / "assets"
+
+PAGES = {
+    "/": "index.html", "/index.html": "index.html",
+    # no trailing-slash variants: pages use relative URLs (assets/, api/) so
+    # the app also works when mounted under a reverse-proxy sub-path.
+    "/console": "console.html", "/console.html": "console.html",
+    "/regulator": "regulator.html", "/regulator.html": "regulator.html",
+    "/pengawas": "regulator.html",
+}
+
+CONTENT_TYPES = {
+    ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8", ".json": "application/json",
+    ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml",
+    ".ico": "image/x-icon", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8",
+}
+
+# Same-origin only; no inline script; images may be data: (canvas exports).
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+       "font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; "
+       "form-action 'self'; frame-ancestors 'none'")
+SECURITY_HEADERS = {
+    "Content-Security-Policy": CSP,
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+}
+
+MAX_JSON_BODY = 64 * 1024              # login / decide payloads are tiny
+MAX_AUDIT_UPLOAD = 20 * 1024 * 1024    # an exported audit.jsonl
 
 
 class ConsoleState:
@@ -58,10 +105,18 @@ def _read_jsonl(path: Path, limit: int) -> list[dict]:
 
 
 class ConsoleHandler(BaseHTTPRequestHandler):
-    server_version = "ARTEX-ID-Console/0.3"
+    server_version = "ARTEX-INDONESIA/0.6"
+
+    def version_string(self) -> str:     # no Python version disclosure
+        return self.server_version
 
     def log_message(self, *args) -> None:
         pass
+
+    def end_headers(self) -> None:
+        for k, v in SECURITY_HEADERS.items():
+            self.send_header(k, v)
+        super().end_headers()
 
     # --- helpers -------------------------------------------------------
     def _json(self, obj, code: int = 200, extra_headers: dict | None = None) -> None:
@@ -69,6 +124,7 @@ class ConsoleHandler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
         for k, v in (extra_headers or {}).items():
             self.send_header(k, v)
         self.end_headers()
@@ -93,13 +149,42 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             return None
         return ident
 
-    def _body(self) -> dict:
-        length = int(self.headers.get("Content-Length", 0))
-        raw = self.rfile.read(length) if length else b"{}"
+    def _length(self) -> int:
         try:
-            return json.loads(raw or b"{}")
-        except json.JSONDecodeError:
+            return max(0, int(self.headers.get("Content-Length", 0)))
+        except ValueError:
+            return -1
+
+    def _raw_body(self, limit: int) -> bytes | None:
+        """Read the request body, or answer 413/400 and return None."""
+        length = self._length()
+        if length < 0:
+            self._json({"error": "Content-Length tidak valid"}, 400)
+            return None
+        if length > limit:
+            self._json({"error": f"body terlalu besar (maks {limit} byte)"}, 413)
+            self.close_connection = True
+            return None
+        return self.rfile.read(length) if length else b""
+
+    def _body(self) -> dict | None:
+        raw = self._raw_body(MAX_JSON_BODY)
+        if raw is None:
+            return None
+        try:
+            obj = json.loads(raw or b"{}")
+        except (json.JSONDecodeError, UnicodeDecodeError):
             return {}
+        return obj if isinstance(obj, dict) else {}
+
+    def _download(self, body: bytes, ctype: str, filename: str) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
 
     # --- GET -----------------------------------------------------------
     def do_GET(self) -> None:
@@ -108,8 +193,12 @@ class ConsoleHandler(BaseHTTPRequestHandler):
         st = self._state()
         orch = st.orch
 
-        if route in ("/", "/index.html"):
-            self._serve_static("index.html")
+        if route in PAGES:
+            self._serve_file(STATIC / PAGES[route], cache=False)
+            return
+
+        if route.startswith("/assets/"):
+            self._serve_asset(route[len("/assets/"):])
             return
 
         if route == "/api/me":
@@ -178,13 +267,62 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             self._json(_read_jsonl(orch.workdir / "purple_feed.jsonl", int(qs.get("limit", ["100"])[0])))
             return
 
+        if route == "/api/compliance":
+            ok, msg = orch.audit.verify()
+            checks = compliance.evaluate(orch.roe, sandbox_enabled=orch.sandbox is not None,
+                                         audit_ok=ok, audit_msg=msg)
+            out = compliance.summary(checks)
+            out["engagement_id"] = orch.roe.engagement_id
+            out["client"] = orch.roe.client_name
+            out["armed"] = orch.armed
+            out["roe_signature"] = orch.roe.signature()
+            self._json(out)
+            return
+
+        if route == "/api/report":
+            md = build_markdown(orch.roe, orch.evidence, orch.audit)
+            if qs.get("download", ["0"])[0] == "1":
+                self._download(md.encode(), "text/markdown; charset=utf-8",
+                               f"laporan-{_safe_name(orch.roe.engagement_id)}.md")
+            else:
+                self._json({"engagement_id": orch.roe.engagement_id, "markdown": md})
+            return
+
+        if route == "/api/audit/export":
+            body = orch.audit.path.read_bytes() if orch.audit.path.exists() else b""
+            self._download(body, "application/x-ndjson",
+                           f"audit-{_safe_name(orch.roe.engagement_id)}.jsonl")
+            return
+
         self.send_error(404, "not found")
 
     # --- POST ----------------------------------------------------------
     def do_POST(self) -> None:
         route = urlparse(self.path).path
         st = self._state()
+
+        if route == "/api/tools/verify-audit":
+            if not self._require("viewer"):
+                return
+            raw = self._raw_body(MAX_AUDIT_UPLOAD)
+            if raw is None:
+                return
+            try:
+                lines = raw.decode("utf-8").splitlines()
+            except UnicodeDecodeError:
+                self._json({"ok": False, "message": "berkas bukan teks UTF-8"}, 200)
+                return
+            ok, msg = verify_lines(lines)
+            out = summarize_lines(lines)
+            out.update({"ok": ok, "message": msg, "bytes": len(raw)})
+            # Read-only for the engagement: verifying a third-party file never
+            # writes to this engagement's audit chain (viewers stay read-only).
+            self._json(out)
+            return
+
         body = self._body()
+        if body is None:
+            return
 
         if route == "/api/login":
             auth = st.auth
@@ -239,18 +377,38 @@ class ConsoleHandler(BaseHTTPRequestHandler):
         self.send_error(404, "not found")
 
     # --- static --------------------------------------------------------
-    def _serve_static(self, name: str) -> None:
-        path = STATIC / name
-        if not path.exists():
+    def _serve_asset(self, rel: str) -> None:
+        """Serve a file from static/assets only. Rejects traversal, hidden
+        files and unknown types instead of trusting the URL."""
+        rel = unquote(rel)
+        if not rel or "\x00" in rel or "\\" in rel or any(p in ("", ".", "..") or p.startswith(".")
+                                                          for p in rel.split("/")):
+            self.send_error(404, "not found")
+            return
+        path = (ASSETS / rel).resolve()
+        try:
+            path.relative_to(ASSETS.resolve())
+        except ValueError:
+            self.send_error(404, "not found")
+            return
+        self._serve_file(path, cache=True)
+
+    def _serve_file(self, path: Path, cache: bool) -> None:
+        ctype = CONTENT_TYPES.get(path.suffix.lower())
+        if ctype is None or not path.is_file():
             self.send_error(404, "not found")
             return
         body = path.read_bytes()
-        ctype = "text/html; charset=utf-8" if name.endswith(".html") else "application/octet-stream"
         self.send_response(200)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "public, max-age=3600" if cache else "no-cache")
         self.end_headers()
         self.wfile.write(body)
+
+
+def _safe_name(s: str) -> str:
+    return "".join(c if c.isalnum() or c in "-_." else "_" for c in s)[:80] or "engagement"
 
 
 class ConsoleServer(ThreadingHTTPServer):

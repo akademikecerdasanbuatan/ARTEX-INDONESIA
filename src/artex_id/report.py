@@ -23,6 +23,7 @@ def build_markdown(roe: RulesOfEngagement, evidence: EvidenceStore, audit: Audit
         f"- Disahkan oleh: {roe.authorized_by}",
         f"- Periode sah: {roe.valid_from} s/d {roe.valid_until}",
         f"- Integritas audit chain: {'VALID' if ok else 'GAGAL - ' + msg}",
+        f"- Hash kepala audit chain: `{audit.head_hash()}`",
         f"- Tanda tangan RoE: `{roe.signature()[:16]}…`",
         "",
         "## Ringkasan",
