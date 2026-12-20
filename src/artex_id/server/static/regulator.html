@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portal Pengawas — ARTEX-INDONESIA</title>
+<meta name="theme-color" content="#16151a">
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/img/favicon-32.png">
+<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+<link rel="stylesheet" href="assets/css/brand.css">
+<link rel="stylesheet" href="assets/css/app.css">
+<script src="assets/js/common.js" defer></script>
+<script src="assets/js/regulator.js" defer></script>
+</head>
+<body class="app">
+<header class="topbar">
+  <a class="tb-brand" href="./" aria-label="ARTEX-INDONESIA — situs">
+    <img src="assets/img/akbi-shield-96.png" alt="" width="30" height="34">
+    <span class="wordmark">ARTEX<span class="r">-INDONESIA</span></span>
+  </a>
+  <span class="tb-app">Portal Pengawas</span>
+  <nav class="tb-links" aria-label="Aplikasi">
+    <a href="console">Konsol</a>
+    <a href="regulator" aria-current="page">Portal Pengawas</a>
+    <a href="./">Situs</a>
+  </nav>
+  <span class="spacer"></span>
+  <span id="overallBadge" class="badge b-dry">Kepatuhan —</span>
+  <span id="who" class="badge b-user" hidden></span>
+  <button id="logoutBtn" class="btn btn-ghost btn-sm" type="button" hidden>Keluar</button>
+</header>
+
+<div id="login" class="overlay" hidden>
+  <div class="login" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+    <img src="assets/img/akbi-shield-96.png" alt="" width="74" height="84">
+    <h2 id="loginTitle">Portal Pengawas</h2>
+    <p>Akses read-only untuk pengawas OJK, Bank Indonesia, BSSN, dan unit kepatuhan LJK.</p>
+    <form id="loginForm">
+      <label for="lu">Nama pengguna</label>
+      <input id="lu" type="text" autocomplete="username" required>
+      <label for="lp">Kata sandi</label>
+      <input id="lp" type="password" autocomplete="current-password" required>
+      <div class="err" id="lerr" role="alert"></div>
+      <button class="btn btn-red" type="submit">Masuk</button>
+    </form>
+  </div>
+</div>
+
+<section class="reg-hero">
+  <div class="reg-hero-in">
+    <img src="assets/img/akbi-shield-96.png" alt="" width="64" height="72">
+    <div>
+      <h1>Portal <span>Pengawas</span></h1>
+      <p>Verifikasi bukti pengujian penetrasi secara mandiri: integritas jejak audit hash-chain, checklist kepatuhan
+        Rules of Engagement, dan laporan yang memisahkan temuan terkonfirmasi dari hipotesis. Seluruh fungsi di
+        halaman ini <strong>hanya-baca</strong> — tidak dapat memicu aksi pengujian apa pun.</p>
+    </div>
+  </div>
+</section>
+
+<main class="app-main reg-main">
+  <div class="card gold">
+    <h2>Verifikasi berkas audit</h2>
+    <div class="body">
+      <label class="drop" id="drop" for="auditFile">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#d4ae5a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+        <b>Tarik &amp; lepas <code>audit.jsonl</code> di sini</b>
+        <span class="muted">atau klik untuk memilih berkas (maks 20 MB). Berkas diverifikasi di server ini dan tidak disimpan.</span>
+        <input id="auditFile" type="file" accept=".jsonl,.json,.ndjson,.txt,application/x-ndjson,application/json,text/plain">
+      </label>
+      <div class="vres" id="vres" hidden aria-live="polite"></div>
+    </div>
+  </div>
+
+  <div class="card accent">
+    <h2>Checklist kepatuhan engagement</h2>
+    <div class="body">
+      <div class="overall" id="overall"><span class="muted">memuat…</span></div>
+      <ul class="checks" id="checks"></ul>
+    </div>
+  </div>
+
+  <div class="card wide">
+    <h2>Laporan pengujian
+      <span class="act">
+        <a class="btn btn-ghost btn-sm" href="api/report?download=1">Unduh .md</a>
+        <a class="btn btn-ghost btn-sm" href="api/audit/export">Unduh audit.jsonl</a>
+        <button class="btn btn-gold btn-sm" type="button" id="refreshReport">Muat ulang</button>
+      </span>
+    </h2>
+    <div class="body"><article class="report" id="report"><p>memuat…</p></article></div>
+  </div>
+
+  <div class="card">
+    <h2>Engagement yang diawasi</h2>
+    <div class="body"><dl class="kv" id="eng"></dl></div>
+  </div>
+
+  <div class="card">
+    <h2>Prosedur verifikasi</h2>
+    <div class="body">
+      <ol class="steps-reg">
+        <li>Minta LJK menyerahkan <strong>laporan</strong> dan berkas <strong><code>audit.jsonl</code></strong> dari engagement yang sama (tombol “Ekspor audit” di konsol).</li>
+        <li>Unggah <code>audit.jsonl</code> di panel kiri. Status <strong>VALID</strong> berarti tidak ada peristiwa yang diubah, dihapus, atau disisipkan.</li>
+        <li>Cocokkan <strong>hash kepala</strong> hasil verifikasi dengan “Hash kepala audit chain” yang tercantum di laporan. Berbeda = laporan tidak berasal dari jejak ini.</li>
+        <li>Periksa bahwa ID engagement, periode, dan aktor (approver) sesuai surat tugas.</li>
+        <li>Perlakukan bagian <em>Hipotesis</em> sebagai dugaan, bukan temuan.</li>
+      </ol>
+    </div>
+  </div>
+</main>
+<footer class="app-foot">
+  <span id="foot">—</span>
+  <span>AKBI · Peta kerja teknis, bukan nasihat hukum</span>
+</footer>
+</body>
+</html>

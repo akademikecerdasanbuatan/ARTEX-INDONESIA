@@ -1,0 +1,82 @@
+# Web app ARTEX-INDONESIA (v0.6)
+
+Satu server stdlib (`artex_id.server`) menyajikan tiga halaman untuk tiga
+audiens, ditambah API JSON yang sudah ada sejak Fase 2/3.
+
+| Rute | Audiens | Auth | Fungsi |
+|---|---|---|---|
+| `/` | publik | tidak | Situs ARTEX-INDONESIA: posisi desain, simulator pipeline gate, kapabilitas, profil subsektor, pemetaan kepatuhan, kontak AKBI |
+| `/console` | LJK / SOC | viewer+ (aksi: approver/admin) | Konsol Operator: asset graph, antrean approval, feed purple-team, temuan, unduh laporan/audit, STOP |
+| `/regulator`, `/pengawas` | OJK / BI / BSSN, unit kepatuhan | viewer+ | Portal Pengawas: verifikasi `audit.jsonl`, checklist kepatuhan RoE, laporan |
+| `/assets/*` | — | tidak | CSS, JS, logo, font (dikurung di `static/assets/`) |
+
+Halaman adalah *shell* statis; datanya diambil dari `/api/*`, yang semuanya
+butuh identitas terautentikasi bila auth aktif (`--auth`, atau SSO via
+`deploy/nginx.conf.example`).
+
+## Menjalankan
+
+```bash
+pip install pyyaml
+python3 examples/run_console.py --profile perbankan                 # single-user lokal
+python3 examples/run_console.py --auth config/console_users.example.yaml  # RBAC
+```
+
+Untuk pengawas, buat akun peran **viewer** (`python -m artex_id.server.auth
+hash '<password>'`) — viewer dapat membaca dan memverifikasi, tetapi tidak
+dapat memutuskan approval maupun menekan STOP.
+
+## Alur kerja pengawas
+
+1. LJK mengekspor laporan (`Laporan`) dan jejak audit (`Ekspor audit`) dari
+   konsol engagement, lalu menyerahkannya.
+2. Pengawas mengunggah `audit.jsonl` di Portal Pengawas. Server menelusuri
+   ulang rantai SHA-256 dengan logika yang sama persis dengan
+   `AuditLog.verify()` (`audit.verify_lines`). Perubahan, penghapusan, atau
+   penyisipan satu peristiwa pun → **TIDAK VALID** beserta nomor peristiwanya.
+3. Pengawas mencocokkan **hash kepala** hasil verifikasi dengan baris
+   “Hash kepala audit chain” di laporan. Sama = laporan berasal dari jejak itu.
+4. Checklist kepatuhan (`compliance.py`) menilai RoE engagement yang sedang
+   berjalan: 12 pemeriksaan, status `pass`/`warn`/`fail`.
+
+Verifikasi berkas pihak ketiga **tidak menulis** ke audit engagement dan
+berkas tidak disimpan.
+
+## API baru
+
+| Metode & rute | Peran | Hasil |
+|---|---|---|
+| `GET /api/compliance` | viewer | `{overall, counts, checks[], roe_signature, …}` |
+| `GET /api/report` | viewer | `{engagement_id, markdown}`; `?download=1` → berkas `.md` |
+| `GET /api/audit/export` | viewer | `audit.jsonl` mentah (unduhan) |
+| `POST /api/tools/verify-audit` | viewer | body = JSONL (maks 20 MB) → `{ok, message, events, engagements, actors, first_at, last_at, head_hash, kinds}` |
+
+## Merek
+
+Diambil dari *Brosur ARTEX-INDONESIA AKBI (19-12-2026)*:
+
+- **Logo**: perisai AKBI (garuda + otak jaringan saraf, merah-putih, bingkai
+  emas) — `static/assets/img/akbi-shield.{webp,png}`, favicon & apple-touch.
+- **Font** (self-hosted, SIL OFL 1.1, lisensi di `assets/fonts/`): *Anton*
+  untuk judul kondensasi besar, *Montserrat* untuk teks dan label huruf besar
+  berjarak lebar, *JetBrains Mono* untuk kode/log.
+- **Warna** (`assets/css/brand.css`): arang `#16151a`, merah `#d0202b` /
+  `#b5161f` / `#8e1219`, emas `#d4ae5a` / `#c19a45`, krem `#ece7df`,
+  marun `#3b1416`.
+
+Tidak ada permintaan ke CDN pihak ketiga — penting untuk jaringan LJK yang
+terisolasi.
+
+## Keamanan web
+
+- CSP ketat: `default-src 'self'`, tanpa skrip/gaya inline, `frame-ancestors
+  'none'`; ditambah `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy:
+  no-referrer`, `Permissions-Policy`. Tes memastikan halaman bebas kode inline.
+- Data dari server (termasuk *rationale* planner LLM yang bisa memuat teks
+  dari target) selalu dirender sebagai teks, tidak pernah sebagai HTML.
+- Cookie sesi `HttpOnly; SameSite=Strict` (sejak Fase 3) menutup CSRF.
+- Body dibatasi (64 KB JSON, 20 MB unggahan) → 413.
+- Server tetap bind `127.0.0.1`; ekspos hanya lewat reverse proxy TLS + SSO.
+  Contoh nginx kini menyertakan HSTS, `client_max_body_size 20m`, dan opsi
+  menyajikan landing publik tanpa login sementara konsol/portal tetap di
+  belakang SSO.

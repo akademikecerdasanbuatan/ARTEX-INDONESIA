@@ -1,12 +1,16 @@
 """
-Launch the inspectable console for a running engagement.
+Launch the ARTEX-INDONESIA web app for a running engagement: the public
+site (/), the operator console (/console) and the supervisor portal
+(/regulator) — one stdlib server, bound to 127.0.0.1.
 
   python examples/run_console.py                 # config/demo.yaml, dry-run
   python examples/run_console.py --config config/engagement.yaml
   python examples/run_console.py --armed         # arm tools (needs nmap/nuclei)
 
-Then open http://127.0.0.1:8787 — watch the asset graph fill, approve or
-deny the pending ACTIVE_HIGH action, and see the purple-team feed.
+Then open http://127.0.0.1:8787/console — watch the asset graph fill,
+approve or deny the pending ACTIVE_HIGH action, and see the purple-team
+feed; http://127.0.0.1:8787/regulator verifies audit files and shows the
+compliance checklist + report.
 
 The orchestrator runs in a background thread; it BLOCKS on any action that
 needs approval until you decide it in the console. Press Ctrl+C to quit.
@@ -120,7 +124,9 @@ def main() -> None:
 
     httpd = serve(orch, gate, host=args.host, port=args.port, authenticator=authenticator)
     url = f"http://{args.host}:{args.port}"
-    print(f"\n  ARTEX-ID console  ->  {url}")
+    print(f"\n  ARTEX-INDONESIA   ->  {url}/")
+    print(f"  konsol operator   ->  {url}/console")
+    print(f"  portal pengawas   ->  {url}/regulator")
     print(f"  workdir           ->  {workdir}")
     print(f"  mode              ->  {'ARMED' if args.armed else 'DRY-RUN'}")
     print(f"  auth              ->  {authenticator.mode if authenticator else 'none (local admin)'}")
@@ -129,7 +135,7 @@ def main() -> None:
     print(f"  sandbox/twin      ->  {'ON (' + sandbox.cfg.provider + ')' if sandbox else 'off'}")
     print("  Ctrl+C untuk berhenti.\n")
     if args.open:
-        webbrowser.open(url)
+        webbrowser.open(url + "/console")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
