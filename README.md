@@ -1,11 +1,11 @@
 # ARTEX-INDONESIA (ARTEX-ID)
 
-**Web app + kerangka referensi untuk alat pengujian penetrasi otonom berbasis agen AI,
-terotorisasi dan teregulasi — disesuaikan untuk sektor jasa keuangan
-Indonesia (OJK / BI / BSSN).**
+**Platform alat pengujian penetrasi otonom berbasis agen AI,
+terotorisasi dan teregulasi untuk sektor jasa keuangan
+di Indonesia serta diawasi oleh OJK / BI / BSSN.**
 
-Terinspirasi struktur ARTEX (planner, parallel workers, traffic capture,
-human approval, konsol yang dapat diperiksa), tetapi dengan posisi desain
+Struktur ARTEX-ID (planner, parallel workers, traffic capture,
+human approval, konsol yang dapat diperiksa) dengan posisi desain
 yang tegas: **orchestration, not autonomy.**
 
 > Ini adalah **control plane** — penegakan scope, gate kebijakan, persetujuan
