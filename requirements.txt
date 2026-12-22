@@ -6,12 +6,16 @@
 # and its demo still run with zero dependencies.
 PyYAML>=6.0
 
+# --- required for armed mode and for signing a RoE (Ed25519) -------------
+# Dry-run works without it; armed mode is refused without it.
+# cryptography>=42
+
 # --- optional, only if you implement an LLMPlanner subclass -------------
 # anthropic>=0.40      # if you back the planner with Claude
 # openai>=1.40         # or another provider
 
 # --- dev: run the regression suite (Fase 5) -----------------------------
-# pytest>=8.0          # python -m pytest  (60 tests)
+# pytest>=8.0          # python -m pytest
 
 # --- external assessment tools are NOT python packages ------------------
 # Install separately and keep on PATH; the adapters shell out to them:

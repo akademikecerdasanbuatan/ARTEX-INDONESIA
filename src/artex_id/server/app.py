@@ -224,6 +224,7 @@ class ConsoleHandler(BaseHTTPRequestHandler):
                     "authorization_ref": orch.roe.authorization_ref,
                     "valid_until": orch.roe.valid_until,
                     "roe_signature": orch.roe.signature()[:16],
+                    "roe_signed": orch.roe_signed[0],
                     "max_auto_tier": orch.roe.max_auto_tier.name,
                 },
                 "armed": orch.armed, "killswitch": orch.kill.engaged(),
@@ -270,7 +271,7 @@ class ConsoleHandler(BaseHTTPRequestHandler):
         if route == "/api/compliance":
             ok, msg = orch.audit.verify()
             checks = compliance.evaluate(orch.roe, sandbox_enabled=orch.sandbox is not None,
-                                         audit_ok=ok, audit_msg=msg)
+                                         audit_ok=ok, audit_msg=msg, roe_signed=orch.roe_signed)
             out = compliance.summary(checks)
             out["engagement_id"] = orch.roe.engagement_id
             out["client"] = orch.roe.client_name

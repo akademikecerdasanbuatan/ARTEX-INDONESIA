@@ -74,7 +74,7 @@ aman). Tidak ada "approve all"; agen tak bisa menyetujui atas nama manusia.
 
 ```bash
 python3 examples/run_console.py            # demo lab, dry-run
-python3 examples/run_console.py --armed    # alat nyata (butuh nmap/nuclei)
+python3 examples/run_console.py --armed --config config/engagement.yaml --roe-pubkey roe_public.pem  # alat nyata; RoE harus bertanda tangan
 python3 examples/run_console.py --config config/engagement.yaml --port 9000
 ```
 

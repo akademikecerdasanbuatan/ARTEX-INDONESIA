@@ -15,7 +15,7 @@ Pengujian keamanan siber terdiri dari dua jenis; keduanya didukung platform:
 | **VAPT** dilakukan berkala (berbasis evaluasi intern, kritikalitas sistem) | Loop map→detect→validate; `RuleBasedPlanner` | Audit log + daftar temuan + report |
 | **Pengujian berbasis skenario**: red teaming, social engineering, adversarial attack simulation — ≥ 1x/tahun | Modul skenario (§9 Blueprint) di atas control plane yang sama | Catatan kampanye, metrik deteksi SOC |
 | Hasil **dilaporkan ke OJK** sebagai bagian kondisi operasional TI | `report.py` (pisahkan confirmed vs hypothesis) | Laporan Markdown/PDF siap ekspor |
-| Dilakukan mandiri atau oleh pihak ketiga | RoE merekam `authorized_by`, `authorization_ref` | Tanda tangan RoE (hash) di audit chain |
+| Dilakukan mandiri atau oleh pihak ketiga | RoE merekam `authorized_by`, `authorization_ref` | Tanda tangan Ed25519 atas RoE; sidik jarinya di audit chain |
 
 ### POJK 11/POJK.03/2022 — Penyelenggaraan TI oleh Bank Umum
 Menggantikan POJK 38/2016 (jo. POJK 13/2020). Menetapkan proses ketahanan
@@ -39,7 +39,7 @@ secara terotorisasi dan terukur.
 
 | Ekspektasi pengawas | Fitur | Modul |
 |---|---|---|
-| Otorisasi yang jelas & dapat dibuktikan | RoE bertanda tangan + hash di audit | `models.py`, `audit.py` |
+| Otorisasi yang jelas & dapat dibuktikan | RoE bertanda tangan Ed25519 (wajib untuk armed) + sidik jari di audit | `roe_auth.py`, `orchestrator.py`, `audit.py` |
 | Scope terdefinisi & dapat diedit sebelum run | RoE `scope_rules`, default-deny | `scope.py` |
 | Persetujuan untuk tindakan berdampak tinggi | ApprovalGate wajib > tier auto | `approval.py`, `policy.py` |
 | Jejak yang tak-terubah (auditability) | Hash-chained audit, `verify()` | `audit.py` |

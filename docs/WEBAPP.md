@@ -49,7 +49,7 @@ berkas tidak disimpan.
 
 | Metode & rute | Peran | Hasil |
 |---|---|---|
-| `GET /api/compliance` | viewer | `{overall, counts, checks[], roe_signature, …}` |
+| `GET /api/compliance` | viewer | `{overall, counts, checks[], roe_signature, …}` (`roe_signature` = sidik jari RoE) |
 | `GET /api/report` | viewer | `{engagement_id, markdown}`; `?download=1` → berkas `.md` |
 | `GET /api/audit/export` | viewer | `audit.jsonl` mentah (unduhan) |
 | `POST /api/tools/verify-audit` | viewer | body = JSONL (maks 20 MB) → `{ok, message, events, engagements, actors, first_at, last_at, head_hash, kinds}` |

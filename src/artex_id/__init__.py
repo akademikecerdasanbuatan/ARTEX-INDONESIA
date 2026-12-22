@@ -15,6 +15,7 @@ from .models import (
 )
 from .orchestrator import Orchestrator
 from .policy import PolicyEngine
+from .roe_auth import ArmingError, RoeSignature, sign_roe, verify_roe
 from .scope import ScopeGuard
 from .planner import RuleBasedPlanner, LLMPlanner, Planner, SignedPlanner
 from .sandbox import Sandbox, SandboxConfig
@@ -30,4 +31,5 @@ __all__ = [
     "RuleBasedPlanner", "LLMPlanner", "Planner", "SignedPlanner",
     "Sandbox", "SandboxConfig",
     "AgentIdentity", "AgentRegistry", "AgentAuthenticator", "MessageSigner", "new_key",
+    "ArmingError", "RoeSignature", "sign_roe", "verify_roe",
 ]
