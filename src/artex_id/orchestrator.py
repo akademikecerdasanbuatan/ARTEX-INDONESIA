@@ -9,7 +9,8 @@ retest), but every single action passes through, in order:
     3. ScopeGuard                (default-deny)
     4. PolicyEngine              (rule-based, non-LLM gate)
     5. ApprovalGate              (human, when policy says so)
-    6. ToolAdapter.run           (dry-run unless explicitly armed)
+    6. ToolAdapter.run           (dry-run unless armed; arming needs a signed
+                                  RoE and a checklist with no failure)
 
 and only then is the result written to the graph, evidence store, and the
 hash-chained audit log. The planner's "intelligence" never bypasses this
@@ -19,6 +20,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from . import compliance
 from .agentauth import AgentAuthenticator
 from .approval import ApprovalGate, DenyAllGate
 from .audit import AuditLog
@@ -37,6 +39,7 @@ from .models import (
 )
 from .planner import Planner, RuleBasedPlanner
 from .policy import PolicyEngine
+from .roe_auth import ArmingError, RoeSignature, verify_roe
 from .workers import REGISTRY
 
 
@@ -51,6 +54,8 @@ class Orchestrator:
         telemetry: SiemDispatcher | None = None,
         sandbox: "Sandbox | None" = None,
         agent_auth: AgentAuthenticator | None = None,
+        roe_signature: RoeSignature | None = None,
+        roe_public_key=None,   # signatory's key, from signing.load_public_key
     ):
         self.roe = roe
         self.workdir = Path(workdir)
@@ -64,16 +69,56 @@ class Orchestrator:
         self.audit = AuditLog(self.workdir / "audit.jsonl")
         self.evidence = EvidenceStore(self.workdir / "findings.jsonl")
         self.kill = KillSwitch(self.workdir / "STOP")
-        self.armed = armed
+        self._armed = False
         self.telemetry = telemetry or SiemDispatcher()  # no-op if empty
 
-        # Record the RoE signature as the first audit event, binding the
-        # whole run to the authorization that was in force.
+        # Everything below refers to the RoE as it is now. _halt_if_unsafe
+        # stops the run if it changes afterwards.
+        self._roe_fingerprint = roe.signature()
+        self.roe_signed = verify_roe(roe, roe_signature, roe_public_key)
+        warnings = self._arm() if armed else []
+
+        # Record the RoE fingerprint as the first event of the run, binding
+        # it to the authorization that was in force.
         self.audit.record(AuditEvent(
             engagement_id=roe.engagement_id, kind="system", actor="orchestrator",
-            payload={"event": "run_start", "roe_signature": roe.signature(),
-                     "armed": armed, "authorization_ref": roe.authorization_ref},
+            payload={"event": "run_start", "roe_signature": self._roe_fingerprint,
+                     "roe_signed": self.roe_signed[0], "roe_signed_detail": self.roe_signed[1],
+                     "armed": self.armed, "checklist_warnings": warnings,
+                     "authorization_ref": roe.authorization_ref},
         ))
+
+    # --- arming --------------------------------------------------------
+    @property
+    def armed(self) -> bool:
+        """Read-only: a run is armed at construction, through _arm, or not
+        at all."""
+        return self._armed
+
+    def _arm(self) -> list[str]:
+        """Arm the run, or record why not and raise ArmingError. Returns the
+        ids of checks that only warn: they do not block, but are recorded."""
+        ok, msg = self.audit.verify()
+        checks = compliance.evaluate(self.roe, sandbox_enabled=self.sandbox is not None,
+                                     audit_ok=ok, audit_msg=msg, roe_signed=self.roe_signed)
+        failed = [c for c in checks if c.status == compliance.FAIL]
+        if failed:
+            self.audit.record(AuditEvent(
+                engagement_id=self.roe.engagement_id, kind="system", actor="orchestrator",
+                payload={"event": "arming_refused", "roe_signature": self._roe_fingerprint,
+                         "failed_checks": {c.id: c.detail for c in failed}}))
+            raise ArmingError("mode armed ditolak, checklist belum lulus: "
+                              + "; ".join(f"{c.title} ({c.detail})" for c in failed))
+        self._armed = True
+        return [c.id for c in checks if c.status == compliance.WARN]
+
+    def _halt_if_unsafe(self) -> None:
+        """Stop the run if the operator pulled the kill switch or the RoE is
+        no longer the one this run started with."""
+        if self.kill.engaged():
+            raise KeyboardInterrupt("kill switch engaged")
+        if self.roe.signature() != self._roe_fingerprint:
+            raise KeyboardInterrupt("RoE berubah setelah run dimulai; mulai run baru dengan RoE yang disahkan")
 
     # --- seeding -------------------------------------------------------
     def seed_host(self, identifier: str) -> None:
@@ -82,8 +127,7 @@ class Orchestrator:
 
     # --- the pipeline for one action ----------------------------------
     def _handle(self, action: ActionRequest) -> None:
-        if self.kill.engaged():
-            raise KeyboardInterrupt("kill switch engaged")
+        self._halt_if_unsafe()
 
         # Fase 5: inter-agent authentication. An unauthenticated or forged
         # proposal is dropped before the control-plane pipeline sees it.
@@ -107,10 +151,14 @@ class Orchestrator:
             return
 
         verdict = self.policy.evaluate(action)
+        # From here on only the effective tier counts: it is what the human
+        # sees, what the twin redirect uses, and what is recorded.
+        proposed_tier, action.tier = action.tier, verdict.tier
         self.audit.record(AuditEvent(
             engagement_id=self.roe.engagement_id, kind="decision", actor="policy",
             payload={"action_id": action.action_id, "tool": action.tool,
                      "target": action.target, "tier": action.tier.name,
+                     "proposed_tier": proposed_tier.name,
                      "decision": verdict.decision.value, "reason": verdict.reason},
         ))
         self.telemetry.emit(PurpleEvent(
@@ -125,6 +173,9 @@ class Orchestrator:
 
         if verdict.decision == Decision.REQUIRE_APPROVAL:
             appr = self.approval.request(action, verdict.reason)
+            if appr.granted and not appr.approver.strip():
+                appr.granted = False
+                appr.note = "ditolak: persetujuan tanpa nama manusia"
             self.audit.record(AuditEvent(
                 engagement_id=self.roe.engagement_id, kind="approval", actor=appr.approver,
                 payload={"action_id": action.action_id, "granted": appr.granted, "note": appr.note},
@@ -136,6 +187,17 @@ class Orchestrator:
                 detail=appr.note, dry_run=not self.armed))
             if not appr.granted:
                 self.graph.record_attempt(Attempt(action.action_id, action.tool, action.target, False, "approval refused"))
+                return
+            # The wait can be long. Do not run on conditions that lapsed.
+            self._halt_if_unsafe()
+            recheck = self.policy.evaluate(action)
+            if recheck.decision == Decision.DENY:
+                self.audit.record(AuditEvent(
+                    engagement_id=self.roe.engagement_id, kind="decision", actor="policy",
+                    payload={"action_id": action.action_id, "tool": action.tool,
+                             "target": action.target, "tier": action.tier.name,
+                             "decision": "deny", "reason": f"after approval: {recheck.reason}"}))
+                self.graph.record_attempt(Attempt(action.action_id, action.tool, action.target, False, f"denied after approval: {recheck.reason}"))
                 return
 
         adapter = REGISTRY.get(action.tool)
@@ -195,10 +257,10 @@ class Orchestrator:
             for action in proposals:
                 try:
                     self._handle(action)
-                except KeyboardInterrupt:
+                except KeyboardInterrupt as exc:
                     self.audit.record(AuditEvent(
                         engagement_id=self.roe.engagement_id, kind="system",
-                        actor="operator", payload={"event": "halted", "round": rnd}))
+                        actor="operator", payload={"event": "halted", "round": rnd, "reason": str(exc)}))
                     return
         self.audit.record(AuditEvent(
             engagement_id=self.roe.engagement_id, kind="system", actor="orchestrator",

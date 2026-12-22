@@ -87,7 +87,7 @@ artex-id/
 │  ├─ nginx.conf.example       # [Fase 3] reverse proxy TLS + oauth2-proxy SSO
 │  ├─ oauth2-proxy.cfg.example · nftables-artex.conf.example · systemd/
 │  └─ twin-compose.example.yml # [Fase 4] digital twin terisolasi (internal net)
-├─ tests/                      # [Fase 5, v0.6] suite regresi pytest (87 tes)
+├─ tests/                      # [Fase 5, v0.6] suite regresi pytest
 ├─ pytest.ini
 └─ examples/
    ├─ run_demo.py              # demo end-to-end DRY-RUN, offline (Fase 1)
@@ -224,8 +224,8 @@ peran) sebelum pipeline. Komponen jahat/pesan tersuntik tanpa kunci terdaftar
 **Test suite regresi** mengunci semua gate yang sudah kita uji:
 
 ```bash
-pip install pytest pyyaml
-python3 -m pytest            # 87 tes, hijau
+pip install pytest pyyaml cryptography
+python3 -m pytest            # semua tes harus hijau
 ```
 
 Detail & cakupan: `docs/FASE5.md`.
@@ -235,9 +235,12 @@ Detail & cakupan: `docs/FASE5.md`.
 1. Isi `config/engagement.example.yaml` dari surat tugas Anda.
 2. Tuntaskan checklist di `docs/COMPLIANCE-MAPPING.md §4`.
 3. Jalankan dulu dry-run (`armed=False`).
-4. *Arm* (`armed=True`) hanya setelah scope, window, dan otorisasi pasti.
+4. Minta penandatangan surat tugas menandatangani RoE dengan kuncinya
+   (`examples/sign_roe.py`, lihat `docs/SAFETY-MODEL.md §2`).
+5. *Arm* (`armed=True`) hanya setelah scope, window, dan otorisasi pasti.
+   Ditolak bila RoE belum bertanda tangan sah atau checklist berstatus gagal.
    Pasang `nmap`/`nuclei` di PATH bila ingin adapter aktif berjalan nyata.
-5. Hentikan kapan saja: `touch <workdir>/STOP`.
+6. Hentikan kapan saja: `touch <workdir>/STOP`.
 
 ## Pelajari dulu
 

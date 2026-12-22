@@ -16,7 +16,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 
-from .models import RiskTier, RulesOfEngagement
+from .models import RiskTier, RulesOfEngagement, parse_ts
 
 PASS, WARN, FAIL = "pass", "warn", "fail"
 
@@ -35,16 +35,11 @@ def _placeholder(v: str) -> bool:
     return not v or ("<" in v and ">" in v)
 
 
-def _parse(ts: str) -> datetime | None:
-    try:
-        dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))
-    except (TypeError, ValueError):
-        return None
-    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
-
-
 def evaluate(roe: RulesOfEngagement, *, sandbox_enabled: bool, audit_ok: bool,
-             audit_msg: str = "", now: datetime | None = None) -> list[Check]:
+             audit_msg: str = "", now: datetime | None = None,
+             roe_signed: tuple[bool, str] | None = None) -> list[Check]:
+    """`roe_signed` is the (valid, reason) result of roe_auth.verify_roe; the
+    check is left out when the caller has no signature result to report."""
     now = now or datetime.now(timezone.utc)
     out: list[Check] = []
 
@@ -59,7 +54,7 @@ def evaluate(roe: RulesOfEngagement, *, sandbox_enabled: bool, audit_ok: bool,
         "SEOJK 29/2022 (VAPT oleh pihak berwenang) · RoE bertanda tangan"))
 
     # 2. validity period
-    vf, vu = _parse(roe.valid_from), _parse(roe.valid_until)
+    vf, vu = parse_ts(roe.valid_from), parse_ts(roe.valid_until)
     if not vf or not vu:
         st, det = FAIL, "Format tanggal periode RoE tidak valid"
     elif now < vf:
@@ -147,6 +142,13 @@ def evaluate(roe: RulesOfEngagement, *, sandbox_enabled: bool, audit_ok: bool,
         PASS if audit_ok else FAIL,
         audit_msg or ("chain intact" if audit_ok else "verifikasi gagal"),
         "Auditability · pelaporan OJK/BSSN"))
+
+    # 13. RoE signed by the signatory's key
+    if roe_signed is not None:
+        out.append(Check(
+            "roe_signature", "Tanda tangan digital RoE",
+            PASS if roe_signed[0] else FAIL, roe_signed[1],
+            "RoE bertanda tangan · wajib sebelum mode armed"))
     return out
 
 

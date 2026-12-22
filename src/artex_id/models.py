@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import enum
 import hashlib
+import json
 import uuid
 from dataclasses import dataclass, field, asdict
 from datetime import datetime, timezone
@@ -21,6 +22,17 @@ from typing import Any, Optional
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def parse_ts(ts: str) -> Optional[datetime]:
+    """Parse an ISO-8601 time; one without a zone is read as UTC. Returns
+    None when unreadable. Always compare times through this, never as text:
+    text comparison ignores the offset (+07:00 for WIB)."""
+    try:
+        dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+    except (AttributeError, TypeError, ValueError):
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
 def _uid(prefix: str) -> str:
@@ -115,11 +127,20 @@ class RulesOfEngagement:
     emergency_contact: str = ""
     created_at: str = field(default_factory=_now)
 
+    def canonical_bytes(self) -> bytes:
+        """The exact bytes a signatory signs: every field, including any
+        added later. Only created_at is left out, because it is when this
+        object was loaded, not a term of the engagement."""
+        content = asdict(self)
+        del content["created_at"]
+        return json.dumps(content, sort_keys=True, ensure_ascii=False,
+                          separators=(",", ":")).encode()
+
     def signature(self) -> str:
-        """A stable hash of the RoE, embedded into the audit chain so any
-        later tampering with scope is detectable."""
-        blob = f"{self.engagement_id}|{self.authorization_ref}|{self.valid_from}|{self.valid_until}|{[asdict(r) for r in self.scope_rules]}"
-        return hashlib.sha256(blob.encode()).hexdigest()
+        """Fingerprint (SHA-256) of the whole RoE, embedded into the audit
+        chain so a later change to any term is detectable. It has no key, so
+        it proves nothing about WHO approved: see roe_auth for that."""
+        return hashlib.sha256(self.canonical_bytes()).hexdigest()
 
 
 @dataclass

@@ -5,7 +5,9 @@ site (/), the operator console (/console) and the supervisor portal
 
   python examples/run_console.py                 # config/demo.yaml, dry-run
   python examples/run_console.py --config config/engagement.yaml
-  python examples/run_console.py --armed         # arm tools (needs nmap/nuclei)
+  python examples/run_console.py --config config/engagement.yaml --armed \
+      --roe-pubkey roe_public.pem                # arm tools (needs nmap/nuclei)
+      # needs a signed RoE: see examples/sign_roe.py
 
 Then open http://127.0.0.1:8787/console — watch the asset graph fill,
 approve or deny the pending ACTIVE_HIGH action, and see the purple-team
@@ -29,13 +31,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import yaml  # noqa: E402
 
-from artex_id import Orchestrator, RiskTier  # noqa: E402
+from artex_id import ArmingError, Orchestrator, RiskTier  # noqa: E402
 from artex_id.config_loader import load_roe, load_seed_hosts, load_sandbox  # noqa: E402
 from artex_id.connectors import build_dispatcher  # noqa: E402
 from artex_id.models import ActionRequest, Asset  # noqa: E402
 from artex_id.planner import RuleBasedPlanner  # noqa: E402
 from artex_id.profiles import list_profiles, profile_path  # noqa: E402
+from artex_id.roe_auth import load_signature  # noqa: E402
 from artex_id.server import Authenticator, WebApprovalGate, serve  # noqa: E402
+from artex_id.signing import SigningError, load_public_key  # noqa: E402
 
 
 class DemoPlanner(RuleBasedPlanner):
@@ -71,6 +75,8 @@ def main() -> None:
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8787)
     ap.add_argument("--armed", action="store_true", help="jalankan alat sungguhan (butuh nmap/nuclei)")
+    ap.add_argument("--roe-sig", default=None, help="berkas tanda tangan RoE (bawaan: <config>.sig bila ada)")
+    ap.add_argument("--roe-pubkey", default=None, help="kunci publik penandatangan RoE (PEM); wajib untuk --armed")
     ap.add_argument("--open", action="store_true", help="buka browser otomatis")
     ap.add_argument("--auth", default=None, help="path YAML berisi blok 'auth:' untuk aktifkan login+RBAC")
     ap.add_argument("--planner", choices=["demo", "llm"], default="demo",
@@ -100,9 +106,15 @@ def main() -> None:
     telemetry = build_dispatcher(siem_cfg, workdir)
     gate = WebApprovalGate(timeout=900)
 
-    orch = Orchestrator(roe=roe, workdir=workdir, planner=planner,
-                        approval_gate=gate, armed=args.armed, telemetry=telemetry,
-                        sandbox=sandbox)
+    sig_path = Path(args.roe_sig or cfg_path + ".sig")
+    try:
+        roe_sig = load_signature(sig_path) if args.roe_sig or sig_path.exists() else None
+        roe_key = load_public_key(args.roe_pubkey) if args.roe_pubkey else None
+        orch = Orchestrator(roe=roe, workdir=workdir, planner=planner,
+                            approval_gate=gate, armed=args.armed, telemetry=telemetry,
+                            sandbox=sandbox, roe_signature=roe_sig, roe_public_key=roe_key)
+    except (ArmingError, SigningError) as exc:
+        sys.exit(f"[artex] {exc}")
 
     for h in load_seed_hosts(cfg_path):
         orch.seed_host(h)
@@ -129,6 +141,7 @@ def main() -> None:
     print(f"  portal pengawas   ->  {url}/regulator")
     print(f"  workdir           ->  {workdir}")
     print(f"  mode              ->  {'ARMED' if args.armed else 'DRY-RUN'}")
+    print(f"  tanda tangan RoE  ->  {orch.roe_signed[1]}")
     print(f"  auth              ->  {authenticator.mode if authenticator else 'none (local admin)'}")
     print(f"  planner           ->  {args.planner}")
     print(f"  profile           ->  {args.profile or '(demo.yaml)'}")

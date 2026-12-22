@@ -14,6 +14,21 @@ eksploitasi**.
 ---
 
 ## [Belum dirilis]
+### Security
+- RoE ditandatangani dengan Ed25519 atas seluruh isinya (`roe_auth.py`,
+  `examples/sign_roe.py`). Sebelumnya hanya hash tanpa kunci yang melewatkan
+  8 dari 13 isian, termasuk penandatangan, tier otomatis, dan jam uji.
+- Mode armed ditolak bila RoE belum bertanda tangan sah atau checklist
+  kepatuhan berstatus gagal; `armed` tidak bisa diubah setelah run dibuat.
+  **Mengubah perilaku:** `--armed` kini memerlukan `--roe-pubkey`.
+- EXPLOIT ke atas selalu menunggu manusia, berapa pun `max_auto_tier`. Tier
+  yang berlaku = tertinggi antara klaim pengusul dan tier adapter; alat tak
+  terdaftar dan persetujuan tanpa nama ditolak.
+- RoE yang berubah di tengah run menghentikan run. Setelah persetujuan, kill
+  switch, RoE, dan kebijakan diperiksa ulang sebelum eksekusi.
+- Masa berlaku RoE dibandingkan sebagai waktu, bukan teks. Sebelumnya RoE
+  berzona +07:00 tetap berlaku hingga 7 jam setelah kedaluwarsa.
+
 ### Added
 - `docs/PEMASANGAN-WEB.md`: panduan memasang web app untuk banyak pengguna di
   belakang nginx + TLS + SSO, dengan contoh konfigurasi oauth2-proxy, systemd,
