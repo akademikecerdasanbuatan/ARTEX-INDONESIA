@@ -41,8 +41,8 @@ Mengunci **semua** perilaku yang sebelumnya diuji manual, agar perubahan
 berikutnya tidak diam-diam melemahkan sebuah gate. Jalankan:
 
 ```bash
-pip install pytest pyyaml
-python3 -m pytest            # 60 tes, hijau
+pip install pytest pyyaml cryptography
+python3 -m pytest            # semua tes harus hijau
 ```
 
 Cakupan:
@@ -52,6 +52,7 @@ Cakupan:
 | `test_scope.py` | default-deny, deny-wins, cidr/host/domain/url, assert |
 | `test_policy.py` | auto-allow ≤ tier, forbidden deny, excluded method, injeksi→approval, tainted→approval, otorisasi kedaluwarsa→deny |
 | `test_audit_evidence.py` | hash-chain utuh, **deteksi tamper**, pisah confirmed/hypothesis + reload |
+| `test_audit_tamper.py` | ubah/hapus/tukar/sisip/potong → terdeteksi, kunci lain, hash luar, tulis serentak, **audit & STOP bertahan setelah konsol restart** |
 | `test_orchestrator.py` | dry-run, scope-deny tercatat, kill switch, dedup, **twin redirect tak menyentuh prod**, risky tanpa twin→deny |
 | `test_config_profiles.py` | demo + 5 profil load, perbankan deny-list, loader fail-closed (otorisasi kosong / tanpa allow / tier salah) |
 | `test_llm_guardrails.py` | benign accept; exploit/out-of-scope/non-allowlist/injeksi reject; non-JSON fail-closed; observasi tainted→approval |
@@ -65,6 +66,6 @@ Cakupan:
 
 CI contoh (GitHub Actions):
 ```yaml
-- run: pip install pytest pyyaml
+- run: pip install pytest pyyaml cryptography
 - run: python -m pytest -q
 ```

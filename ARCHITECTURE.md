@@ -50,15 +50,16 @@ tak pernah memanggil execution langsung.
 7. **Arming terkunci**: `armed=True` ditolak tanpa RoE bertanda tangan
    Ed25519 yang sah atau bila checklist kepatuhan berstatus gagal. RoE yang
    berubah di tengah run menghentikan run.
-8. **Audit hash-chain**: setiap keputusan/aksi tercatat & tak terubah;
-   tamper terdeteksi oleh `verify()`.
+8. **Audit hash-chain bertanda tangan**: setiap keputusan/aksi tercatat;
+   perubahan terdeteksi lewat tanda tangan Ed25519, pemotongan lewat hash di
+   luar server (`docs/JEJAK-AUDIT.md`). Tanpa kunci, hanya rantai hash.
 
 ## Peta komponen → berkas
 | Lapis | Berkas |
 |---|---|
 | Model & RoE | `models.py`, `config_loader.py` |
 | Gate | `scope.py` · `policy.py` · `approval.py` · `agentauth.py`** |
-| Jejak & bukti | `audit.py` · `evidence.py` · `graph.py` · `report.py` |
+| Jejak & bukti | `audit.py` · `audit_anchor.py` · `audit_tool.py` · `signing.py` · `evidence.py` · `graph.py` · `report.py` |
 | Reasoning | `planner.py` · `llm/`* |
 | Eksekusi | `workers/` · `sandbox.py`*** |
 | Integrasi | `connectors/`* (SIEM/SOAR) · `server/`* (situs, konsol, portal pengawas, auth) |

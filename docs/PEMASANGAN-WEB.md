@@ -79,7 +79,7 @@ Aktifkan MFA di IdP untuk ketiga grup. Lalu sesuaikan dengan penyedianya:
 ## 2. Pasang paket dan kode
 
 ```bash
-apt update && apt install -y nginx nftables git curl python3 python3-yaml openssl
+apt update && apt install -y nginx nftables git curl python3 python3-yaml python3-cryptography openssl
 useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin artex
 useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin oauth2-proxy
 
@@ -160,6 +160,21 @@ chown root:oauth2-proxy /etc/oauth2-proxy/client-secret /etc/oauth2-proxy/cookie
 chmod 640               /etc/oauth2-proxy/client-secret /etc/oauth2-proxy/cookie-secret
 ```
 
+Terakhir, siapkan kunci audit dan lokasi hash di luar server. Mount
+`/mnt/artex-anchor` harus berada di mesin atau penyimpanan yang **tidak**
+dikelola admin server ini (lihat [`JEJAK-AUDIT.md`](JEJAK-AUDIT.md)), dan
+pengguna `artex` harus bisa menulis di sana.
+
+```bash
+PYTHONPATH=src python3 -m artex_id.audit_tool keygen \
+  --private /etc/artex/audit.key --public /etc/artex/audit.pub
+chown artex:artex /etc/artex/audit.key && chmod 600 /etc/artex/audit.key
+mountpoint /mnt/artex-anchor && runuser -u artex -- test -w /mnt/artex-anchor && echo "hash luar OK"
+```
+
+Serahkan `audit.pub` kepada unit kepatuhan dan pengawas. Jangan pernah
+menyalin `audit.key`.
+
 ## 5. Periksa sintaks
 
 ```bash
@@ -216,12 +231,14 @@ menekan tombol. Approval yang tidak diputus dalam 15 menit ditolak otomatis.
   sesinya habis, paling lama 1 jam (`cookie_expire`). Untuk memutus **semua**
   sesi seketika, ganti rahasia cookie:
   `head -c 32 /dev/urandom > /etc/oauth2-proxy/cookie-secret && systemctl restart oauth2-proxy`
-- **Restart konsol = run baru.** Setiap start membuat workdir dan jejak audit
-  baru di `/var/lib/artex/artexid_console_*`, dan STOP dari run
-  sebelumnya tidak ikut terbawa. Karena itu layanan tidak di-restart otomatis.
-  Setelah STOP, start lagi hanya atas keputusan penanggung jawab. Server yang
-  reboot juga memulai run baru; jalankan `systemctl disable artex-console` bila
-  itu tidak diinginkan.
+- **Restart konsol = run baru, jejak audit yang sama.** Audit, temuan, dan STOP
+  dari admin tetap ada di `/var/lib/artex/<engagement_id>/`. Setelah STOP,
+  konsol menyala tetapi tidak menjalankan aksi apa pun sampai penanggung jawab
+  mencabutnya dengan menambahkan `--release-stop "alasan"` untuk satu kali
+  start; alasannya tercatat di audit. Server yang reboot juga memulai run baru;
+  jalankan `systemctl disable artex-console` bila itu tidak diinginkan.
+- **Konsol menolak menyala** bila jejak audit tidak lolos pemeriksaan. Perlakukan
+  sebagai insiden: simpan foldernya sebagai bukti, jangan dihapus.
 - **Log:** `/var/log/nginx/artex-access.log` mencatat pengguna per permintaan;
   login dan penolakan ada di `journalctl -u oauth2-proxy`. Dalam mode SSO,
   login **tidak** masuk ke `audit.jsonl`; approval dan STOP tetap masuk. Kirim

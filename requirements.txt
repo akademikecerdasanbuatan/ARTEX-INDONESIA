@@ -6,9 +6,9 @@
 # and its demo still run with zero dependencies.
 PyYAML>=6.0
 
-# --- required for armed mode and for signing a RoE (Ed25519) -------------
-# Dry-run works without it; armed mode is refused without it.
-# cryptography>=42
+# Required to sign or verify the RoE and the audit log (Ed25519). Imported only
+# when used: an unsigned dry-run works without it, armed mode is refused.
+cryptography>=42
 
 # --- optional, only if you implement an LLMPlanner subclass -------------
 # anthropic>=0.40      # if you back the planner with Claude

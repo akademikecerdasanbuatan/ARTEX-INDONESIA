@@ -59,7 +59,7 @@ python examples/run_console.py --config config/engagement.yaml --armed --roe-pub
 - Tidak ada "approve all"; agen tidak bisa menyetujui atas nama manusia.
 
 ## 6. Integritas jejak
-- Audit log hash-chained; jalankan `AuditLog.verify()` sebelum menerbitkan
+- Audit log hash-chained dan bertanda tangan (`docs/JEJAK-AUDIT.md`); jalankan `AuditLog.verify()` sebelum menerbitkan
   laporan. Chain yang gagal verifikasi = laporan tidak tepercaya.
 - Sidik jari seluruh isi RoE dan status tanda tangannya tertanam di event
   `run_start`; perubahan isian apa pun terdeteksi.

@@ -37,6 +37,7 @@ def _placeholder(v: str) -> bool:
 
 def evaluate(roe: RulesOfEngagement, *, sandbox_enabled: bool, audit_ok: bool,
              audit_msg: str = "", now: datetime | None = None,
+             audit_protection: dict | None = None,
              roe_signed: tuple[bool, str] | None = None) -> list[Check]:
     """`roe_signed` is the (valid, reason) result of roe_auth.verify_roe; the
     check is left out when the caller has no signature result to report."""
@@ -149,6 +150,18 @@ def evaluate(roe: RulesOfEngagement, *, sandbox_enabled: bool, audit_ok: bool,
             "roe_signature", "Tanda tangan digital RoE",
             PASS if roe_signed[0] else FAIL, roe_signed[1],
             "RoE bertanda tangan · wajib sebelum mode armed"))
+
+    # 14. audit signature + external hash (AuditLog.protection())
+    if audit_protection is not None:
+        p = audit_protection
+        gaps = [t for t, bad in (("tanpa tanda tangan", not p["signed"]),
+                                 ("tanpa hash di luar server", not p["anchored"]),
+                                 (p["anchor_error"], p["anchor_error"])) if bad]
+        out.append(Check(
+            "audit_protection", "Tanda tangan audit & hash di luar server",
+            WARN if gaps else PASS,
+            "; ".join(gaps) if gaps else f"Aktif — kunci {p['key_id']}",
+            "Auditability · pembuktian pemalsuan dan penghapusan"))
     return out
 
 

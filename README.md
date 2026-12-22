@@ -49,7 +49,7 @@ artex-id/
 │  ├─ scope.py                 # ScopeGuard (default-deny)
 │  ├─ policy.py                # PolicyEngine (gate deterministik, non-LLM)
 │  ├─ approval.py              # ApprovalGate (manusia di jalur)
-│  ├─ audit.py                 # audit log hash-chained + verify()
+│  ├─ audit.py                 # audit log hash-chained, bertanda tangan + verify()
 │  ├─ evidence.py              # EvidenceStore (confirmed vs hypothesis)
 │  ├─ graph.py                 # asset graph + exploration graph
 │  ├─ planner.py               # RuleBasedPlanner + LLMPlanner (interface)
@@ -108,7 +108,7 @@ terkonfirmasi dari hipotesis. **Tidak ada paket yang keluar dari mesin.**
 ## Web app ARTEX-INDONESIA — situs, Konsol Operator, Portal Pengawas
 
 ```bash
-pip install pyyaml
+pip install pyyaml cryptography
 python3 examples/run_console.py --profile perbankan
 #   situs publik     ->  http://127.0.0.1:8787/
 #   konsol operator  ->  http://127.0.0.1:8787/console
@@ -119,7 +119,7 @@ python3 examples/run_console.py --profile perbankan
 |---|---|---|
 | `/` | publik | Profil platform, **simulator pipeline gate** interaktif (lokal di peramban), kapabilitas, profil subsektor, pemetaan kepatuhan, kontak AKBI |
 | `/console` | LJK / SOC | Asset graph live, antrean approval (catatan keputusan masuk audit), feed purple-team, temuan, unduh laporan & audit, STOP |
-| `/regulator` | OJK / BI / BSSN, unit kepatuhan | **Verifikasi `audit.jsonl`** yang diserahkan LJK (hash-chain), checklist kepatuhan RoE otomatis, laporan + hash kepala audit, read-only |
+| `/regulator` | OJK / BI / BSSN, unit kepatuhan | **Verifikasi `audit.jsonl`** yang diserahkan LJK (hash-chain, tanda tangan, hash luar; `docs/JEJAK-AUDIT.md`), checklist kepatuhan RoE otomatis, laporan + hash kepala audit, read-only |
 
 Keamanan: CSP ketat tanpa skrip inline, `nosniff`, anti-framing, batas
 ukuran body, penyajian aset terkurung di `static/assets/`, data server
@@ -132,7 +132,7 @@ berkas pihak ketiga tidak menulis ke audit engagement. Detail:
 **Konsol yang dapat diperiksa** (live asset graph + antrean approval):
 
 ```bash
-pip install pyyaml
+pip install pyyaml cryptography
 python3 examples/run_console.py          # config/demo.yaml, dry-run
 # buka http://127.0.0.1:8787/console
 ```

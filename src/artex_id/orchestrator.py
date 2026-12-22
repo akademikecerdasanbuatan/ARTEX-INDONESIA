@@ -54,6 +54,8 @@ class Orchestrator:
         telemetry: SiemDispatcher | None = None,
         sandbox: "Sandbox | None" = None,
         agent_auth: AgentAuthenticator | None = None,
+        audit_key=None,        # Ed25519 private key; None => unsigned audit
+        audit_anchors=(),      # external copies of the latest audit hash
         roe_signature: RoeSignature | None = None,
         roe_public_key=None,   # signatory's key, from signing.load_public_key
     ):
@@ -66,7 +68,8 @@ class Orchestrator:
         self.policy = PolicyEngine(roe, sandbox=sandbox)
         self.planner = planner or RuleBasedPlanner()
         self.approval = approval_gate or DenyAllGate()
-        self.audit = AuditLog(self.workdir / "audit.jsonl")
+        self.audit = AuditLog(self.workdir / "audit.jsonl", signing_key=audit_key,
+                              anchors=audit_anchors, engagement_id=roe.engagement_id)
         self.evidence = EvidenceStore(self.workdir / "findings.jsonl")
         self.kill = KillSwitch(self.workdir / "STOP")
         self._armed = False
@@ -100,7 +103,8 @@ class Orchestrator:
         ids of checks that only warn: they do not block, but are recorded."""
         ok, msg = self.audit.verify()
         checks = compliance.evaluate(self.roe, sandbox_enabled=self.sandbox is not None,
-                                     audit_ok=ok, audit_msg=msg, roe_signed=self.roe_signed)
+                                     audit_ok=ok, audit_msg=msg, roe_signed=self.roe_signed,
+                                     audit_protection=self.audit.protection())
         failed = [c for c in checks if c.status == compliance.FAIL]
         if failed:
             self.audit.record(AuditEvent(

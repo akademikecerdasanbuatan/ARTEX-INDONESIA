@@ -30,6 +30,27 @@ eksploitasi**.
   berzona +07:00 tetap berlaku hingga 7 jam setelah kedaluwarsa.
 
 ### Added
+- Jejak audit bertanda tangan Ed25519 (`--audit-key`) dengan hash terakhir di
+  luar server (`--audit-anchor`, `--audit-anchor-url`). Perubahan, penghapusan,
+  dan pemotongan catatan terdeteksi walau rantai hash dihitung ulang.
+- `python -m artex_id.audit_tool`: buat kunci dan periksa jejak secara mandiri
+  dengan kunci publik. Panduan: `docs/JEJAK-AUDIT.md`.
+- `--release-stop "alasan"`: mencabut STOP dari admin, tercatat di audit.
+
+### Fixed
+- Penulisan audit serentak (mis. beberapa login bersamaan) tidak lagi memutus
+  rantai.
+- Portal Pengawas tidak lagi menyatakan VALID untuk berkas kosong, atau bila
+  tanda tangan dan kelengkapan belum diperiksa.
+
+### Changed (jejak audit)
+- Konsol menyimpan audit, temuan, dan STOP di `workdir/<engagement_id>/`, bukan
+  folder sementara, dan melanjutkannya setelah restart. STOP dari admin tetap
+  berlaku sampai dicabut.
+- Konsol menolak menyala bila jejak audit bertanda tangan tidak lolos
+  pemeriksaan. `--armed` kini membutuhkan kunci audit dan hash luar.
+
+### Added (akses web)
 - `docs/PEMASANGAN-WEB.md`: panduan memasang web app untuk banyak pengguna di
   belakang nginx + TLS + SSO, dengan contoh konfigurasi oauth2-proxy, systemd,
   nftables, dan `config/console_sso.example.yaml`.

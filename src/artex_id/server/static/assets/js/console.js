@@ -144,7 +144,10 @@
       if (s.killswitch) armed.className = "badge b-bad";
       const au = $("#audit");
       au.className = "badge " + (s.audit_ok ? "b-ok" : "b-bad");
-      au.textContent = "Audit " + (s.audit_ok ? "valid" : "GAGAL");
+      const ap0 = s.audit_protection;
+      const weak = !ap0.signed || !ap0.anchored || ap0.anchor_error;
+      if (s.audit_ok && weak) au.className = "badge b-warn";
+      au.textContent = "Audit " + (!s.audit_ok ? "GAGAL" : !ap0.signed ? "tanpa tanda tangan" : !ap0.anchored ? "tanpa hash luar" : ap0.anchor_error ? "hash luar terputus" : "valid");
       const pe = $("#pend");
       pe.textContent = s.pending_approvals + " approval";
       pe.className = "badge " + (s.pending_approvals ? "b-warn" : "b-ok");
