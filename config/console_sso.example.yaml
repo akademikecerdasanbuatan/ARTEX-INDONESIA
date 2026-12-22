@@ -1,0 +1,17 @@
+# Auth konsol di belakang nginx + oauth2-proxy (SSO). Panduan: docs/PEMASANGAN-WEB.md
+# Pasang sebagai /etc/artex/console_sso.yaml.
+#
+# Mode ini MEMPERCAYAI header identitas, jadi hanya aman bila port konsol cuma
+# bisa dihubungi nginx (127.0.0.1 + deploy/nftables-artex.conf.example).
+auth:
+  mode: proxy_header
+  proxy_header:
+    user_header: X-Forwarded-User        # email dari SSO; tercatat sebagai approver
+    groups_header: X-Forwarded-Groups
+    # Grup IdP -> peran. Peran tertinggi yang menang. Setiap grup di sini harus
+    # ada juga di allowed_groups pada konfigurasi oauth2-proxy.
+    # Entra ID: isi dengan Object ID grup, bukan namanya.
+    group_role_map:
+      soc-admin: admin
+      soc-lead: approver
+      soc-analyst: viewer

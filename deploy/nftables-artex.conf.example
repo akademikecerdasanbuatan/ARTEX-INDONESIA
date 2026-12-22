@@ -1,0 +1,15 @@
+# Hanya nginx (www-data) dan root yang boleh menghubungi port konsol dan
+# oauth2-proxy di loopback. Tanpa ini, akun lokal mana pun di server bisa
+# mengirim header identitas palsu langsung ke konsol dan menjadi admin.
+#
+# Pasang sebagai /etc/artex/nftables-artex.conf. Dimuat oleh
+# artex-console.service; tidak menyentuh aturan firewall lain.
+# Distro lain mungkin menjalankan nginx sebagai "nginx", bukan "www-data".
+table inet artex_web
+delete table inet artex_web
+table inet artex_web {
+    chain output {
+        type filter hook output priority filter; policy accept;
+        oifname "lo" tcp dport { 4180, 8787 } meta skuid != { "root", "www-data" } counter reject with tcp reset
+    }
+}

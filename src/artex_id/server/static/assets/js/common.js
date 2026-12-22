@@ -18,6 +18,10 @@
   const ME = { authenticated: false, role: null, username: null, auth_mode: "none" };
 
   function showLogin() {
+    // SSO: sesi yang habis diperbarui dengan memuat ulang halaman (proxy lalu
+    // mengalihkan ke IdP), bukan lewat form sandi lokal. Hanya bila tadinya
+    // sudah masuk, supaya salah konfigurasi proxy tidak menjadi loop reload.
+    if (ME.auth_mode === "proxy_header" && ME.authenticated) { location.reload(); return; }
     const o = $("#login");
     if (o && o.hidden) { o.hidden = false; const u = $("#lu"); if (u) u.focus(); }
   }

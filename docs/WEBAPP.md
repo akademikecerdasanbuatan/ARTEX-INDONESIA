@@ -22,6 +22,9 @@ python3 examples/run_console.py --profile perbankan                 # single-use
 python3 examples/run_console.py --auth config/console_users.example.yaml  # RBAC
 ```
 
+Untuk dibuka dari komputer lain oleh banyak pengguna (nginx + TLS + SSO), ikuti
+[`PEMASANGAN-WEB.md`](PEMASANGAN-WEB.md).
+
 Untuk pengawas, buat akun peran **viewer** (`python -m artex_id.server.auth
 hash '<password>'`) — viewer dapat membaca dan memverifikasi, tetapi tidak
 dapat memutuskan approval maupun menekan STOP.
