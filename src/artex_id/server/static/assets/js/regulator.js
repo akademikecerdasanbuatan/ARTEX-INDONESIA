@@ -77,13 +77,17 @@
     box.hidden = false;
     box.className = "vres";
     box.textContent = "Memverifikasi " + file.name + "…";
+    const want = $("#expectedHash").value.trim();
     if (file.size > MAX) { box.className = "vres bad"; box.textContent = "Berkas melebihi 20 MB."; return; }
-    const res = await jpost("api/tools/verify-audit", await file.text(), true);
+    const res = await jpost("api/tools/verify-audit" + (want ? "?expected_hash=" + encodeURIComponent(want) : ""), await file.text(), true);
     box.textContent = "";
     if (res.error) { box.className = "vres bad"; box.append(el("div", "vt", "Gagal"), el("p", null, res.error)); return; }
-    box.className = "vres " + (res.ok ? "ok" : "bad");
-    box.append(el("div", "vt", res.ok ? "VALID — rantai utuh" : "TIDAK VALID"),
-      el("p", null, (res.ok ? "Tidak ada peristiwa yang diubah, dihapus, atau disisipkan. " : "Integritas gagal: ") + res.message));
+    const full = res.signature_checked && res.expected_hash_checked;
+    box.className = "vres " + (!res.ok ? "bad" : full ? "ok" : "part");
+    box.append(el("div", "vt", !res.ok ? "TIDAK VALID" : full ? "VALID — tanda tangan sah, hash luar cocok" : res.signature_checked ? "TANDA TANGAN SAH — kelengkapan belum diperiksa" : "RANTAI UTUH — keaslian belum terbukti"),
+      el("p", null, (res.ok ? "" : "Integritas gagal: ") + res.message));
+    if (res.ok && !res.signature_checked) box.append(el("p", null, "Server ini tidak memiliki kunci audit, sehingga tanda tangan tidak diperiksa. Rantai hash saja dapat dihitung ulang oleh siapa pun yang mengubah berkas."));
+    if (res.ok && !res.expected_hash_checked) box.append(el("p", null, "Pemotongan catatan terakhir belum diperiksa. Isi hash yang tersimpan di luar server, lalu unggah lagi."));
     const dl = el("dl", "kv");
     const kinds = Object.entries(res.kinds || {}).map(([k, v]) => `${k}: ${v}`).join(" · ");
     [["Berkas", `${file.name} (${(res.bytes / 1024).toFixed(1)} KB)`], ["Jumlah peristiwa", String(res.events)],

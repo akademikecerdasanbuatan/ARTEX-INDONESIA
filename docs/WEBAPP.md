@@ -33,14 +33,15 @@ dapat memutuskan approval maupun menekan STOP.
 
 1. LJK mengekspor laporan (`Laporan`) dan jejak audit (`Ekspor audit`) dari
    konsol engagement, lalu menyerahkannya.
-2. Pengawas mengunggah `audit.jsonl` di Portal Pengawas. Server menelusuri
-   ulang rantai SHA-256 dengan logika yang sama persis dengan
-   `AuditLog.verify()` (`audit.verify_lines`). Perubahan, penghapusan, atau
-   penyisipan satu peristiwa pun → **TIDAK VALID** beserta nomor peristiwanya.
+2. Pengawas mengisi hash terakhir dari luar server, lalu mengunggah
+   `audit.jsonl` di Portal Pengawas. Server memeriksa rantai SHA-256, tanda
+   tangan setiap peristiwa, dan keberadaan hash itu di dalam berkas. Hasilnya
+   **VALID** hanya bila ketiganya diperiksa dan lolos. Pemeriksaan tanpa
+   bergantung pada server LJK: [`JEJAK-AUDIT.md`](JEJAK-AUDIT.md).
 3. Pengawas mencocokkan **hash kepala** hasil verifikasi dengan baris
    “Hash kepala audit chain” di laporan. Sama = laporan berasal dari jejak itu.
 4. Checklist kepatuhan (`compliance.py`) menilai RoE engagement yang sedang
-   berjalan: 12 pemeriksaan, status `pass`/`warn`/`fail`.
+   berjalan: 13 pemeriksaan, status `pass`/`warn`/`fail`.
 
 Verifikasi berkas pihak ketiga **tidak menulis** ke audit engagement dan
 berkas tidak disimpan.
@@ -52,7 +53,7 @@ berkas tidak disimpan.
 | `GET /api/compliance` | viewer | `{overall, counts, checks[], roe_signature, …}` |
 | `GET /api/report` | viewer | `{engagement_id, markdown}`; `?download=1` → berkas `.md` |
 | `GET /api/audit/export` | viewer | `audit.jsonl` mentah (unduhan) |
-| `POST /api/tools/verify-audit` | viewer | body = JSONL (maks 20 MB) → `{ok, message, events, engagements, actors, first_at, last_at, head_hash, kinds}` |
+| `POST /api/tools/verify-audit` | viewer | body = JSONL (maks 20 MB); `?expected_hash=` opsional → `{ok, message, signature_checked, expected_hash_checked, events, engagements, actors, first_at, last_at, head_hash, kinds}` |
 
 ## Merek
 

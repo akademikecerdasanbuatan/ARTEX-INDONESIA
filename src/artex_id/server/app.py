@@ -91,9 +91,7 @@ class ConsoleState:
 
 
 def _read_audit(audit: AuditLog, limit: int) -> list[dict]:
-    if not audit.path.exists():
-        return []
-    lines = [l for l in audit.path.read_text().splitlines() if l.strip()]
+    lines = [l for l in audit.read_lines() if l.strip()]
     return [json.loads(l) for l in lines[-limit:]]
 
 
@@ -229,6 +227,7 @@ class ConsoleHandler(BaseHTTPRequestHandler):
                 "armed": orch.armed, "killswitch": orch.kill.engaged(),
                 "graph": orch.graph.summary(),
                 "audit_ok": ok, "audit_msg": msg,
+                "audit_protection": orch.audit.protection(),
                 "pending_approvals": len(st.gate.list_pending()),
                 "findings_confirmed": len(orch.evidence.confirmed()),
                 "findings_hypothesis": len(orch.evidence.hypotheses()),
@@ -270,7 +269,8 @@ class ConsoleHandler(BaseHTTPRequestHandler):
         if route == "/api/compliance":
             ok, msg = orch.audit.verify()
             checks = compliance.evaluate(orch.roe, sandbox_enabled=orch.sandbox is not None,
-                                         audit_ok=ok, audit_msg=msg)
+                                         audit_ok=ok, audit_msg=msg,
+                                         audit_protection=orch.audit.protection())
             out = compliance.summary(checks)
             out["engagement_id"] = orch.roe.engagement_id
             out["client"] = orch.roe.client_name
@@ -312,9 +312,21 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             except UnicodeDecodeError:
                 self._json({"ok": False, "message": "berkas bukan teks UTF-8"}, 200)
                 return
-            ok, msg = verify_lines(lines)
+            # Signatures are checked with this server's own audit key. For a
+            # file from elsewhere, or to avoid trusting this server, use
+            # `python -m artex_id.audit_tool verify` with the public key.
+            pub = st.orch.audit.public_key
+            ok, msg = verify_lines(lines, public_key=pub)
             out = summarize_lines(lines)
-            out.update({"ok": ok, "message": msg, "bytes": len(raw)})
+            # Optional hash noted earlier outside this server: it must still be
+            # in the file, otherwise events were cut off or rewritten.
+            want = parse_qs(urlparse(self.path).query).get("expected_hash", [""])[0].strip().lower()
+            if ok and want and not any(json.loads(l)["this_hash"] == want for l in lines if l.strip()):
+                ok, msg = False, "expected hash is not in this log: it was truncated or rewritten"
+            if ok and not out["events"]:
+                ok, msg = False, "no events in this file"
+            out.update({"ok": ok, "message": msg, "bytes": len(raw),
+                        "signature_checked": pub is not None, "expected_hash_checked": bool(want)})
             # Read-only for the engagement: verifying a third-party file never
             # writes to this engagement's audit chain (viewers stay read-only).
             self._json(out)

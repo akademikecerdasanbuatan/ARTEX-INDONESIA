@@ -133,6 +133,9 @@ input:focus{border-color:var(--gold-500);outline:none}
 .vres.ok{border-left-color:var(--ok)}.vres.bad{border-left-color:var(--bad)}
 .vres .vt{font-family:var(--font-display);font-size:24px;text-transform:uppercase;line-height:1.1}
 .vres.ok .vt{color:#8fe2b5}.vres.bad .vt{color:#ffb1b3}
+#expectedHash{width:100%;box-sizing:border-box}
+.vres.part{border-left-color:var(--gold-500)}
+.vres.part .vt{color:var(--gold-500)}
 .vres dl{margin-top:10px}
 .report{max-height:520px;overflow:auto;background:var(--cream-50);color:var(--ink-cream);border-radius:6px;padding:20px 24px;font-size:14px}
 .report h1,.report h2,.report h3{font-family:var(--font-display);font-weight:400;text-transform:uppercase;color:var(--maroon);margin:18px 0 6px;line-height:1.05}

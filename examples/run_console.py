@@ -12,30 +12,47 @@ approve or deny the pending ACTIVE_HIGH action, and see the purple-team
 feed; http://127.0.0.1:8787/regulator verifies audit files and shows the
 compliance checklist + report.
 
+Everything is kept in workdir/<engagement_id>/ and continues after a restart:
+the audit log, findings, and an admin's STOP. Sign the audit log with a key
+kept OUTSIDE this repo, and store its latest hash off this server:
+
+  PYTHONPATH=src python -m artex_id.audit_tool keygen --private ~/audit.key --public ~/audit.pub
+  python examples/run_console.py --audit-key ~/audit.key --audit-anchor /mnt/worm/anchors.jsonl
+
 The orchestrator runs in a background thread; it BLOCKS on any action that
 needs approval until you decide it in the console. Press Ctrl+C to quit.
 """
 from __future__ import annotations
 
 import argparse
+import getpass
+import os
 import sys
-import tempfile
 import threading
 import time
 import webbrowser
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
 
 import yaml  # noqa: E402
 
 from artex_id import Orchestrator, RiskTier  # noqa: E402
+from artex_id.audit import AuditIntegrityError  # noqa: E402
+from artex_id.audit_anchor import FileAnchor, WebhookAnchor  # noqa: E402
+from artex_id.audit_tool import load_audit_key  # noqa: E402
 from artex_id.config_loader import load_roe, load_seed_hosts, load_sandbox  # noqa: E402
 from artex_id.connectors import build_dispatcher  # noqa: E402
-from artex_id.models import ActionRequest, Asset  # noqa: E402
+from artex_id.killswitch import KillSwitch  # noqa: E402
+from artex_id.models import ActionRequest, Asset, AuditEvent  # noqa: E402
 from artex_id.planner import RuleBasedPlanner  # noqa: E402
 from artex_id.profiles import list_profiles, profile_path  # noqa: E402
 from artex_id.server import Authenticator, WebApprovalGate, serve  # noqa: E402
+from artex_id.signing import SigningError  # noqa: E402
+
+# Written to STOP by Ctrl+C. Unlike an admin's STOP it does not outlive the run.
+SHUTDOWN_REASON = "console shutdown"
 
 
 class DemoPlanner(RuleBasedPlanner):
@@ -65,6 +82,55 @@ class DemoPlanner(RuleBasedPlanner):
         return proposals
 
 
+def restore_stop(kill: KillSwitch, release_reason: str | None, record) -> None:
+    """A STOP pressed by an admin survives a restart until it is released with
+    a reason. The one written by Ctrl+C only ended that run, so it is cleared."""
+    if not kill.engaged():
+        return
+    reason = kill.path.read_text().strip()
+    if reason == SHUTDOWN_REASON:
+        kill.reset()
+    elif release_reason and release_reason.strip():
+        record({"event": "killswitch_released", "was": reason, "reason": release_reason.strip()})
+        kill.reset()
+
+
+def lock_workdir(workdir: Path):
+    """Allow one console per workdir: two writers would fork the audit chain."""
+    fh = (workdir / ".lock").open("a")
+    try:
+        import fcntl
+    except ImportError:          # Windows: no advisory lock available
+        return fh
+    try:
+        fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        sys.exit(f"Konsol lain sedang memakai {workdir}.")
+    return fh
+
+
+def audit_settings(args) -> tuple:
+    """(private key or None, anchors) from the command line."""
+    key, anchors = None, []
+    if args.audit_key:
+        path = Path(args.audit_key).expanduser().resolve()
+        if path.is_relative_to(ROOT):
+            sys.exit("Kunci audit tidak boleh disimpan di dalam repo.")
+        key = load_audit_key(path)
+    if args.audit_anchor:
+        path = Path(args.audit_anchor).expanduser().resolve()
+        if not path.parent.is_dir():
+            sys.exit(f"Folder hash luar tidak ada (belum di-mount?): {path.parent}")
+        anchors.append(FileAnchor(path))
+    if args.audit_anchor_url:
+        anchors.append(WebhookAnchor(args.audit_anchor_url, os.environ.get("ARTEX_AUDIT_ANCHOR_TOKEN", "")))
+    if anchors and key is None:
+        sys.exit("--audit-anchor dan --audit-anchor-url membutuhkan --audit-key.")
+    if args.armed and not (key and anchors):
+        sys.exit("--armed membutuhkan --audit-key dan --audit-anchor (atau --audit-anchor-url).")
+    return key, anchors
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default=str(Path(__file__).resolve().parents[1] / "config" / "demo.yaml"))
@@ -78,6 +144,16 @@ def main() -> None:
     ap.add_argument("--llm-model", default=None, help="model untuk --planner llm (atau env ARTEX_LLM_MODEL)")
     ap.add_argument("--profile", default=None,
                     help="profil subsektor: " + ", ".join(sorted(list_profiles())))
+    ap.add_argument("--workdir", default=str(ROOT / "workdir"),
+                    help="folder tetap untuk audit, temuan, dan STOP (satu subfolder per engagement)")
+    ap.add_argument("--audit-key", default=os.environ.get("ARTEX_AUDIT_KEY"),
+                    help="kunci privat Ed25519 penanda tangan audit, di luar repo (atau env ARTEX_AUDIT_KEY)")
+    ap.add_argument("--audit-anchor", default=None,
+                    help="berkas hash terakhir di penyimpanan LUAR server ini, mis. mount WORM")
+    ap.add_argument("--audit-anchor-url", default=None,
+                    help="kirim hash terakhir ke URL https (token: env ARTEX_AUDIT_ANCHOR_TOKEN)")
+    ap.add_argument("--release-stop", default=None, metavar="ALASAN",
+                    help="cabut STOP dari admin; alasan dicatat di audit")
     args = ap.parse_args()
 
     cfg_path = str(profile_path(args.profile)) if args.profile else args.config
@@ -96,13 +172,27 @@ def main() -> None:
     else:
         planner = DemoPlanner()
 
-    workdir = Path(tempfile.mkdtemp(prefix="artexid_console_"))
+    if not roe.engagement_id or Path(roe.engagement_id).name != roe.engagement_id or roe.engagement_id == "..":
+        sys.exit("engagement_id tidak dapat dipakai sebagai nama folder.")
+    workdir = Path(args.workdir).expanduser().resolve() / roe.engagement_id
+    workdir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    lock = lock_workdir(workdir)  # noqa: F841  held until exit
+    try:
+        audit_key, audit_anchors = audit_settings(args)
+    except (SigningError, ValueError) as exc:
+        sys.exit(f"Audit: {exc}")
     telemetry = build_dispatcher(siem_cfg, workdir)
     gate = WebApprovalGate(timeout=900)
 
-    orch = Orchestrator(roe=roe, workdir=workdir, planner=planner,
-                        approval_gate=gate, armed=args.armed, telemetry=telemetry,
-                        sandbox=sandbox)
+    try:
+        orch = Orchestrator(roe=roe, workdir=workdir, planner=planner,
+                            approval_gate=gate, armed=args.armed, telemetry=telemetry,
+                            sandbox=sandbox, audit_key=audit_key, audit_anchors=audit_anchors)
+    except AuditIntegrityError as exc:
+        sys.exit(f"Konsol tidak dijalankan: jejak audit yang ada tidak lolos pemeriksaan.\n  {exc}\n"
+                 "Simpan folder itu sebagai bukti dan selidiki; jangan dihapus.")
+    restore_stop(orch.kill, args.release_stop, lambda payload: orch.audit.record(AuditEvent(
+        engagement_id=roe.engagement_id, kind="system", actor=f"os:{getpass.getuser()}", payload=payload)))
 
     for h in load_seed_hosts(cfg_path):
         orch.seed_host(h)
@@ -120,7 +210,8 @@ def main() -> None:
         except Exception as exc:  # keep the console alive to inspect
             print(f"[orchestrator] stopped: {exc}")
 
-    threading.Thread(target=run_loop, daemon=True).start()
+    runner = threading.Thread(target=run_loop, daemon=True)
+    runner.start()
 
     httpd = serve(orch, gate, host=args.host, port=args.port, authenticator=authenticator)
     url = f"http://{args.host}:{args.port}"
@@ -129,6 +220,11 @@ def main() -> None:
     print(f"  portal pengawas   ->  {url}/regulator")
     print(f"  workdir           ->  {workdir}")
     print(f"  mode              ->  {'ARMED' if args.armed else 'DRY-RUN'}")
+    prot = orch.audit.protection()
+    print(f"  audit             ->  {'kunci ' + prot['key_id'] if prot['signed'] else 'TANPA TANDA TANGAN (pakai --audit-key)'}"
+          f" | hash luar: {'aktif' if prot['anchored'] else 'TIDAK ADA (pakai --audit-anchor)'}")
+    if orch.kill.engaged():
+        print("  STOP              ->  masih aktif dari run sebelumnya; cabut dengan --release-stop \"alasan\"")
     print(f"  auth              ->  {authenticator.mode if authenticator else 'none (local admin)'}")
     print(f"  planner           ->  {args.planner}")
     print(f"  profile           ->  {args.profile or '(demo.yaml)'}")
@@ -140,9 +236,12 @@ def main() -> None:
         httpd.serve_forever()
     except KeyboardInterrupt:
         print("\n  shutting down…")
-        orch.kill.engage("console shutdown")
+        if not orch.kill.engaged():          # never overwrite an admin's STOP
+            orch.kill.engage(SHUTDOWN_REASON)
         gate.cancel_all()
-        httpd.shutdown()
+        runner.join(timeout=10)              # let it record how the run ended
+        httpd.server_close()
+        orch.audit.close()
 
 
 if __name__ == "__main__":

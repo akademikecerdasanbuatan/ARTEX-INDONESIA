@@ -38,7 +38,7 @@ disiplin operasional di bawah ini.
 - Tidak ada "approve all"; agen tidak bisa menyetujui atas nama manusia.
 
 ## 6. Integritas jejak
-- Audit log hash-chained; jalankan `AuditLog.verify()` sebelum menerbitkan
+- Audit log hash-chained dan bertanda tangan (`docs/JEJAK-AUDIT.md`); jalankan `AuditLog.verify()` sebelum menerbitkan
   laporan. Chain yang gagal verifikasi = laporan tidak tepercaya.
 - Tanda tangan RoE tertanam di event pertama; perubahan scope terdeteksi.
 

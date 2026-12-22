@@ -44,7 +44,8 @@ def _parse(ts: str) -> datetime | None:
 
 
 def evaluate(roe: RulesOfEngagement, *, sandbox_enabled: bool, audit_ok: bool,
-             audit_msg: str = "", now: datetime | None = None) -> list[Check]:
+             audit_msg: str = "", now: datetime | None = None,
+             audit_protection: dict | None = None) -> list[Check]:
     now = now or datetime.now(timezone.utc)
     out: list[Check] = []
 
@@ -147,6 +148,18 @@ def evaluate(roe: RulesOfEngagement, *, sandbox_enabled: bool, audit_ok: bool,
         PASS if audit_ok else FAIL,
         audit_msg or ("chain intact" if audit_ok else "verifikasi gagal"),
         "Auditability · pelaporan OJK/BSSN"))
+
+    # 13. audit signature + external hash (AuditLog.protection())
+    if audit_protection is not None:
+        p = audit_protection
+        gaps = [t for t, bad in (("tanpa tanda tangan", not p["signed"]),
+                                 ("tanpa hash di luar server", not p["anchored"]),
+                                 (p["anchor_error"], p["anchor_error"])) if bad]
+        out.append(Check(
+            "audit_protection", "Tanda tangan audit & hash di luar server",
+            WARN if gaps else PASS,
+            "; ".join(gaps) if gaps else f"Aktif — kunci {p['key_id']}",
+            "Auditability · pembuktian pemalsuan dan penghapusan"))
     return out
 
 

@@ -51,6 +51,8 @@ class Orchestrator:
         telemetry: SiemDispatcher | None = None,
         sandbox: "Sandbox | None" = None,
         agent_auth: AgentAuthenticator | None = None,
+        audit_key=None,        # Ed25519 private key; None => unsigned audit
+        audit_anchors=(),      # external copies of the latest audit hash
     ):
         self.roe = roe
         self.workdir = Path(workdir)
@@ -61,7 +63,8 @@ class Orchestrator:
         self.policy = PolicyEngine(roe, sandbox=sandbox)
         self.planner = planner or RuleBasedPlanner()
         self.approval = approval_gate or DenyAllGate()
-        self.audit = AuditLog(self.workdir / "audit.jsonl")
+        self.audit = AuditLog(self.workdir / "audit.jsonl", signing_key=audit_key,
+                              anchors=audit_anchors, engagement_id=roe.engagement_id)
         self.evidence = EvidenceStore(self.workdir / "findings.jsonl")
         self.kill = KillSwitch(self.workdir / "STOP")
         self.armed = armed

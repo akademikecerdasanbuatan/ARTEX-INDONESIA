@@ -63,6 +63,8 @@
   <div class="card gold">
     <h2>Verifikasi berkas audit</h2>
     <div class="body">
+      <p><label for="expectedHash">Hash dari luar server (opsional, untuk mendeteksi pemotongan)</label><br>
+        <input id="expectedHash" type="text" size="64" maxlength="64" autocomplete="off" spellcheck="false" placeholder="64 karakter heksadesimal"></p>
       <label class="drop" id="drop" for="auditFile">
         <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#d4ae5a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
         <b>Tarik &amp; lepas <code>audit.jsonl</code> di sini</b>
@@ -102,7 +104,7 @@
     <div class="body">
       <ol class="steps-reg">
         <li>Minta LJK menyerahkan <strong>laporan</strong> dan berkas <strong><code>audit.jsonl</code></strong> dari engagement yang sama (tombol “Ekspor audit” di konsol).</li>
-        <li>Unggah <code>audit.jsonl</code> di panel kiri. Status <strong>VALID</strong> berarti tidak ada peristiwa yang diubah, dihapus, atau disisipkan.</li>
+        <li>Isi hash terakhir yang tersimpan di luar server, lalu unggah <code>audit.jsonl</code>. Status <strong>VALID</strong> berarti rantai dan tanda tangan setiap peristiwa sah, dan hash itu masih ada di dalam berkas. Untuk memeriksa tanpa bergantung pada server ini, pakai <code>artex_id.audit_tool</code> dan kunci publik LJK.</li>
         <li>Cocokkan <strong>hash kepala</strong> hasil verifikasi dengan “Hash kepala audit chain” yang tercantum di laporan. Berbeda = laporan tidak berasal dari jejak ini.</li>
         <li>Periksa bahwa ID engagement, periode, dan aktor (approver) sesuai surat tugas.</li>
         <li>Perlakukan bagian <em>Hipotesis</em> sebagai dugaan, bukan temuan.</li>

@@ -2,6 +2,7 @@
 [Unit]
 Description=ARTEX-INDONESIA web app (konsol, portal pengawas)
 After=network.target
+RequiresMountsFor=/mnt/artex-anchor
 
 [Service]
 User=artex
@@ -9,24 +10,29 @@ Group=artex
 WorkingDirectory=/opt/artex
 # Konsol tidak menyala bila pembatas port loopback gagal dimuat.
 ExecStartPre=+/usr/sbin/nft -f /etc/artex/nftables-artex.conf
+# Kunci audit dan lokasi hash luar: docs/JEJAK-AUDIT.md. Hapus kedua opsi
+# --audit-* dan kedua baris /mnt/artex-anchor hanya untuk uji terima; tanpanya
+# jejak audit tidak bertanda tangan.
 # Dry-run. Mode --armed sengaja tidak dipasang di sini: itu keputusan
 # engagement tersendiri, bukan bagian dari akses web.
-ExecStart=/usr/bin/python3 examples/run_console.py --config /etc/artex/engagement.yaml --auth /etc/artex/console_sso.yaml --host 127.0.0.1 --port 8787
+ExecStart=/usr/bin/python3 examples/run_console.py --config /etc/artex/engagement.yaml --auth /etc/artex/console_sso.yaml --workdir /var/lib/artex --audit-key /etc/artex/audit.key --audit-anchor /mnt/artex-anchor/anchors.jsonl --host 127.0.0.1 --port 8787
 # SIGINT = jalur berhenti yang mengaktifkan kill switch lebih dulu.
 KillSignal=SIGINT
-# JANGAN diubah ke on-failure/always. Setiap start membuat run dan jejak audit
-# baru, sehingga restart otomatis akan melewati STOP yang sudah ditekan admin.
+# Jejak audit dan STOP dari admin bertahan setelah restart, tetapi memulai run
+# baru tetap keputusan manusia, dan konsol sengaja menolak menyala bila jejak
+# audit tidak lolos pemeriksaan. Jangan diubah ke on-failure/always.
 Restart=no
 
-# run_console.py menaruh workdir (audit.jsonl dkk.) di direktori sementara;
-# TMPDIR membuatnya bertahan di /var/lib/artex.
+# Audit, temuan, dan STOP: /var/lib/artex/<engagement_id>/
 StateDirectory=artex
 StateDirectoryMode=0700
-Environment=TMPDIR=/var/lib/artex PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+# ProtectSystem=strict: folder hash luar perlu izin tulis.
+ReadWritePaths=/mnt/artex-anchor
+Environment=PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 UMask=0077
 
 # Dry-run tidak butuh jaringan keluar. Longgarkan hanya bila memakai webhook
-# SIEM atau planner LLM.
+# SIEM, --audit-anchor-url, atau planner LLM.
 IPAddressDeny=any
 IPAddressAllow=localhost
 

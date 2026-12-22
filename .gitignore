@@ -12,6 +12,9 @@ venv/
 
 # Runtime / engagement artifacts (never commit real data)
 *.jsonl
+*.pem
+*.key
+*.pub
 STOP
 workdir/
 artexid_*/
