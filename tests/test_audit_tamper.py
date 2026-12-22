@@ -260,6 +260,24 @@ def test_orchestrator_signs_and_reports(roe, tmp_path, key):
         assert {c.id: c.status for c in checks}["audit_protection"] == want
 
 
+def test_signed_roe_and_signed_audit_arm_together(roe, tmp_path, key):
+    """Only constructed, never run: no tool is executed."""
+    from artex_id import ArmingError, sign_roe
+    signing.generate_keypair(tmp_path / "roe.key", tmp_path / "roe.pub")
+    roe_key = signing.load_private_key(tmp_path / "roe.key")
+    args = dict(roe=roe, armed=True, audit_key=key, roe_public_key=roe_key.public_key())
+    o = Orchestrator(workdir=tmp_path / "ok", roe_signature=sign_roe(roe, roe_key),
+                     audit_anchors=[FileAnchor(tmp_path / "ok.jsonl")], **args)
+    start = json.loads(o.audit.read_lines()[0])["payload"]
+    assert o.armed and "audit_protection" not in start["checklist_warnings"]
+    # A refusal is itself signed and anchored evidence.
+    with pytest.raises(ArmingError):
+        Orchestrator(workdir=tmp_path / "no", audit_anchors=[FileAnchor(tmp_path / "no.jsonl")], **args)
+    lines = (tmp_path / "no" / "audit.jsonl").read_text().splitlines()
+    assert "arming_refused" in lines[0] and verify_lines(
+        lines, public_key=key.public_key(), anchors=(tmp_path / "no.jsonl").read_text().splitlines())[0]
+
+
 def test_portal_checks_signature_and_expected_hash(roe, tmp_path, key):
     from test_webapp import _req, _start
     o = Orchestrator(roe=roe, workdir=tmp_path / "w", audit_key=key)

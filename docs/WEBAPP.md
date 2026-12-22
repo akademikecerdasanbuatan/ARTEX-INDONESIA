@@ -41,7 +41,7 @@ dapat memutuskan approval maupun menekan STOP.
 3. Pengawas mencocokkan **hash kepala** hasil verifikasi dengan baris
    “Hash kepala audit chain” di laporan. Sama = laporan berasal dari jejak itu.
 4. Checklist kepatuhan (`compliance.py`) menilai RoE engagement yang sedang
-   berjalan: 13 pemeriksaan, status `pass`/`warn`/`fail`.
+   berjalan: 14 pemeriksaan, status `pass`/`warn`/`fail`.
 
 Verifikasi berkas pihak ketiga **tidak menulis** ke audit engagement dan
 berkas tidak disimpan.
@@ -50,7 +50,7 @@ berkas tidak disimpan.
 
 | Metode & rute | Peran | Hasil |
 |---|---|---|
-| `GET /api/compliance` | viewer | `{overall, counts, checks[], roe_signature, …}` |
+| `GET /api/compliance` | viewer | `{overall, counts, checks[], roe_signature, …}` (`roe_signature` = sidik jari RoE) |
 | `GET /api/report` | viewer | `{engagement_id, markdown}`; `?download=1` → berkas `.md` |
 | `GET /api/audit/export` | viewer | `audit.jsonl` mentah (unduhan) |
 | `POST /api/tools/verify-audit` | viewer | body = JSONL (maks 20 MB); `?expected_hash=` opsional → `{ok, message, signature_checked, expected_hash_checked, events, engagements, actors, first_at, last_at, head_hash, kinds}` |

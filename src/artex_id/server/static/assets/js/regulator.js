@@ -64,8 +64,8 @@
     const dl = $("#eng");
     dl.textContent = "";
     [["Klien", c.client], ["Engagement", c.engagement_id], ["Mode", c.armed ? "ARMED (alat aktif)" : "DRY-RUN"],
-      ["Tanda tangan RoE", c.roe_signature]].forEach(([k, v]) => {
-      const dd = el("dd", k === "Tanda tangan RoE" ? "hash" : null, v);
+      ["Sidik jari RoE", c.roe_signature]].forEach(([k, v]) => {
+      const dd = el("dd", k === "Sidik jari RoE" ? "hash" : null, v);
       dl.append(el("dt", null, k), dd);
     });
   }

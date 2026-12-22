@@ -20,9 +20,11 @@ from .models import (
     Decision,
     RiskTier,
     RulesOfEngagement,
+    parse_ts,
 )
 from .sandbox import Sandbox
 from .scope import ScopeGuard
+from .workers import REGISTRY
 
 
 # Tool outputs and target banners are untrusted. Any of these appearing in
@@ -65,51 +67,69 @@ class PolicyEngine:
         blob = (action.rationale + " " + str(action.params)).lower()
         return any(m in blob for m in INJECTION_MARKERS)
 
+    @staticmethod
+    def effective_tier(action: ActionRequest) -> RiskTier:
+        """The proposer's tier is only a claim. It may raise the risk above
+        what the tool declares, but never lower it."""
+        adapter = REGISTRY.get(action.tool)
+        return max(action.tier, adapter.tier) if adapter else action.tier
+
     def evaluate(self, action: ActionRequest) -> PolicyDecision:
+        """Decide on the action. The returned tier is the effective one; the
+        caller must use it from here on instead of the proposed tier."""
+        tier = self.effective_tier(action)
+
         # 1. Validity window of the whole engagement.
-        now = datetime.now(timezone.utc).isoformat()
-        if not (self.roe.valid_from <= now <= self.roe.valid_until):
-            return PolicyDecision(Decision.DENY, "engagement authorization expired/not yet valid", action.tier)
+        start, end = parse_ts(self.roe.valid_from), parse_ts(self.roe.valid_until)
+        if not start or not end or not (start <= datetime.now(timezone.utc) <= end):
+            return PolicyDecision(Decision.DENY, "engagement authorization expired/not yet valid", tier)
 
         # 2. Scope (default-deny).
         ok, reason = self.scope.is_in_scope(action.target)
         if not ok:
-            return PolicyDecision(Decision.DENY, f"scope: {reason}", action.tier)
+            return PolicyDecision(Decision.DENY, f"scope: {reason}", tier)
+
+        # 2b. A tool outside the registry has no declared risk.
+        if action.tool not in REGISTRY:
+            return PolicyDecision(Decision.DENY, f"unknown tool '{action.tool}'", tier)
 
         # 3. Forbidden tiers are never allowed.
-        if action.tier in self.roe.forbidden_tiers:
-            return PolicyDecision(Decision.DENY, f"tier {action.tier.name} is forbidden by RoE", action.tier)
+        if tier in self.roe.forbidden_tiers:
+            return PolicyDecision(Decision.DENY, f"tier {tier.name} is forbidden by RoE", tier)
 
         # 3b. Risky tiers must run against an isolated digital twin. If no
         #     twin exists for this target, DENY outright (not just "ask").
-        if self.sandbox and self.sandbox.must_use_twin(action.tier):
+        if self.sandbox and self.sandbox.must_use_twin(tier):
             if not self.sandbox.is_twin_target(action.target) and self.sandbox.map_to_twin(action.target) is None:
                 return PolicyDecision(
                     Decision.DENY,
-                    f"tier {action.tier.name} hanya boleh dijalankan pada digital twin terisolasi; "
-                    f"tidak ada twin untuk {action.target}", action.tier)
+                    f"tier {tier.name} hanya boleh dijalankan pada digital twin terisolasi; "
+                    f"tidak ada twin untuk {action.target}", tier)
 
         # 4. Excluded HTTP methods.
         method = str(action.params.get("http_method", "")).upper()
         if method and method in self.roe.excluded_http_methods:
-            return PolicyDecision(Decision.DENY, f"HTTP method {method} excluded by RoE", action.tier)
+            return PolicyDecision(Decision.DENY, f"HTTP method {method} excluded by RoE", tier)
 
         # 5. Possible prompt injection in the proposal => human must look.
         if self._looks_injected(action):
-            return PolicyDecision(Decision.REQUIRE_APPROVAL, "possible prompt-injection in proposal; human review required", action.tier)
+            return PolicyDecision(Decision.REQUIRE_APPROVAL, "possible prompt-injection in proposal; human review required", tier)
 
         # 5b. Proposal derived from a tainted observation => human must look,
         #     whatever the tier. Provenance is set by the LLM guardrail layer.
         if action.provenance == "tainted":
-            return PolicyDecision(Decision.REQUIRE_APPROVAL, "proposal derives from a tainted observation; human review required", action.tier)
+            return PolicyDecision(Decision.REQUIRE_APPROVAL, "proposal derives from a tainted observation; human review required", tier)
 
         # 6. Testing window.
-        if action.tier >= RiskTier.ACTIVE_LOW and not self._window_ok():
-            return PolicyDecision(Decision.REQUIRE_APPROVAL, "outside allowed testing window", action.tier)
+        if tier >= RiskTier.ACTIVE_LOW and not self._window_ok():
+            return PolicyDecision(Decision.REQUIRE_APPROVAL, "outside allowed testing window", tier)
 
-        # 7. Tier vs max auto tier.
-        if action.tier <= self.roe.max_auto_tier:
-            return PolicyDecision(Decision.ALLOW, f"tier {action.tier.name} <= auto limit", action.tier)
+        # 7. EXPLOIT and above always need a human, whatever max_auto_tier says.
+        if tier >= RiskTier.EXPLOIT:
+            return PolicyDecision(Decision.REQUIRE_APPROVAL, f"tier {tier.name} always requires human approval", tier)
 
-        # 8. EXPLOIT and above always need a human, by construction.
-        return PolicyDecision(Decision.REQUIRE_APPROVAL, f"tier {action.tier.name} exceeds auto limit; human approval required", action.tier)
+        # 8. Tier vs max auto tier.
+        if tier <= self.roe.max_auto_tier:
+            return PolicyDecision(Decision.ALLOW, f"tier {tier.name} <= auto limit", tier)
+
+        return PolicyDecision(Decision.REQUIRE_APPROVAL, f"tier {tier.name} exceeds auto limit; human approval required", tier)

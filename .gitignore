@@ -22,6 +22,8 @@ artexid_*/
 # Local secrets & real configs (keep only *.example.*)
 config/console_users.yaml
 config/engagement.yaml
+*.pem
+*.sig
 .env
 
 # OS

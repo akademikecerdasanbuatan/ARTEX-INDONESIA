@@ -33,10 +33,11 @@ EVIDENCE   KnowledgeGraph · EvidenceStore (confirmed≠hypothesis) · Report
 redirect***) → ToolAdapter` — lalu tulis ke graph, evidence, audit. Planner
 tak pernah memanggil execution langsung.
 
-## Invarian keamanan (dikunci oleh `tests/`, 87 tes)
+## Invarian keamanan (dikunci oleh `tests/`)
 1. **Default-deny scope**; deny-list absolut, diperiksa sebelum sandbox.
 2. **Tier**: hanya ≤ `max_auto_tier` auto; sisanya butuh manusia; DESTRUCTIVE
-   dilarang.
+   dilarang. EXPLOIT ke atas selalu butuh manusia, berapa pun `max_auto_tier`.
+   Tier yang berlaku = tertinggi antara klaim pengusul dan tier adapter.
 3. **Risky → twin**: aksi ≥ ACTIVE_HIGH ditolak terhadap produksi; hanya
    berjalan di twin terisolasi (terbukti: nmap diarahkan ke twin, bukan prod).
 4. **LLM dibatasi oleh konstruksi**: output non-JSON fail-closed; tool
@@ -46,7 +47,10 @@ tak pernah memanggil execution langsung.
    terautentikasi (RBAC viewer<approver<admin).
 6. **Auth antar-agen**: hanya `planner` terdaftar boleh mengajukan aksi;
    anti-replay; tamper terdeteksi.
-7. **Audit hash-chain bertanda tangan**: setiap keputusan/aksi tercatat;
+7. **Arming terkunci**: `armed=True` ditolak tanpa RoE bertanda tangan
+   Ed25519 yang sah atau bila checklist kepatuhan berstatus gagal. RoE yang
+   berubah di tengah run menghentikan run.
+8. **Audit hash-chain bertanda tangan**: setiap keputusan/aksi tercatat;
    perubahan terdeteksi lewat tanda tangan Ed25519, pemotongan lewat hash di
    luar server (`docs/JEJAK-AUDIT.md`). Tanpa kunci, hanya rantai hash.
 
@@ -72,7 +76,7 @@ pasar modal & asuransi, BSSN (IIKV), UU 27/2022 (PDP). Detail:
 ```bash
 python3 examples/run_demo.py                 # Fase 1, offline dry-run
 python3 examples/run_console.py --profile perbankan   # konsol + twin
-python3 -m pytest                            # 87 tes regresi
+python3 -m pytest                            # suite regresi
 ```
 Baca urut: `docs/BLUEPRINT.md` → `SAFETY-MODEL.md` → `FASE2..5.md`.
 Riwayat versi: `CHANGELOG.md`.

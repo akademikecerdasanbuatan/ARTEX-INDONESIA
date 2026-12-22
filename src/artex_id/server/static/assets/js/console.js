@@ -155,7 +155,7 @@
       kv($("#meta"), [
         ["Klien", e.client], ["Engagement", e.id], ["Surat tugas", e.authorization_ref],
         ["Disahkan", e.authorized_by], ["Berlaku s/d", e.valid_until], ["Tier otomatis", e.max_auto_tier],
-        ["Tanda tangan RoE", e.roe_signature + "…"],
+        ["Sidik jari RoE", e.roe_signature + "… (" + (e.roe_signed ? "bertanda tangan sah" : "belum ditandatangani") + ")"],
         ["Aset / attempt", `${s.graph.assets} / ${s.graph.attempts} (gagal ${s.graph.failures})`],
         ["Temuan", `${s.findings_confirmed} terkonfirmasi · ${s.findings_hypothesis} hipotesis`],
       ]);

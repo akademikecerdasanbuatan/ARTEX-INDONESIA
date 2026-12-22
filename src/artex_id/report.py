@@ -27,7 +27,7 @@ def build_markdown(roe: RulesOfEngagement, evidence: EvidenceStore, audit: Audit
         f"- Hash kepala audit chain: `{audit.head_hash()}` (peristiwa ke-{prot['events']})",
         f"- Tanda tangan audit: {'Ed25519, kunci `' + prot['key_id'] + '`' if prot['signed'] else 'TIDAK ADA'}"
         f" | Hash di luar server: {'aktif' if prot['anchored'] else 'TIDAK ADA'}",
-        f"- Tanda tangan RoE: `{roe.signature()[:16]}…`",
+        f"- Sidik jari RoE (SHA-256): `{roe.signature()[:16]}…`",
         "",
         "## Ringkasan",
         f"- Temuan terkonfirmasi: {len(evidence.confirmed())}",
