@@ -85,6 +85,7 @@ artex-id/
 │     └─ sistem-pembayaran.yaml  fintech.yaml
 ├─ deploy/
 │  ├─ nginx.conf.example       # [Fase 3] reverse proxy TLS + oauth2-proxy SSO
+│  ├─ oauth2-proxy.cfg.example · nftables-artex.conf.example · systemd/
 │  └─ twin-compose.example.yml # [Fase 4] digital twin terisolasi (internal net)
 ├─ tests/                      # [Fase 5, v0.6] suite regresi pytest (87 tes)
 ├─ pytest.ini
@@ -186,7 +187,7 @@ python3 examples/run_console.py --auth config/console_users.example.yaml
 ```
 
 Untuk SOC nyata pakai SSO: mode `proxy_header` di belakang oauth2-proxy + TLS
-(`deploy/nginx.conf.example`). Konsol selalu bind `127.0.0.1`. Buat hash
+(panduan: `docs/PEMASANGAN-WEB.md`). Konsol selalu bind `127.0.0.1`. Buat hash
 password: `python -m artex_id.server.auth hash '<password>'`.
 
 Lihat `docs/FASE3.md` untuk detail & hasil uji.

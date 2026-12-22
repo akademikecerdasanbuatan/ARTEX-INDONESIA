@@ -1,0 +1,47 @@
+# Pasang sebagai /etc/systemd/system/artex-console.service
+[Unit]
+Description=ARTEX-INDONESIA web app (konsol, portal pengawas)
+After=network.target
+
+[Service]
+User=artex
+Group=artex
+WorkingDirectory=/opt/artex
+# Konsol tidak menyala bila pembatas port loopback gagal dimuat.
+ExecStartPre=+/usr/sbin/nft -f /etc/artex/nftables-artex.conf
+# Dry-run. Mode --armed sengaja tidak dipasang di sini: itu keputusan
+# engagement tersendiri, bukan bagian dari akses web.
+ExecStart=/usr/bin/python3 examples/run_console.py --config /etc/artex/engagement.yaml --auth /etc/artex/console_sso.yaml --host 127.0.0.1 --port 8787
+# SIGINT = jalur berhenti yang mengaktifkan kill switch lebih dulu.
+KillSignal=SIGINT
+# JANGAN diubah ke on-failure/always. Setiap start membuat run dan jejak audit
+# baru, sehingga restart otomatis akan melewati STOP yang sudah ditekan admin.
+Restart=no
+
+# run_console.py menaruh workdir (audit.jsonl dkk.) di direktori sementara;
+# TMPDIR membuatnya bertahan di /var/lib/artex.
+StateDirectory=artex
+StateDirectoryMode=0700
+Environment=TMPDIR=/var/lib/artex PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+UMask=0077
+
+# Dry-run tidak butuh jaringan keluar. Longgarkan hanya bila memakai webhook
+# SIEM atau planner LLM.
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

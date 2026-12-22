@@ -1,0 +1,44 @@
+# oauth2-proxy (OIDC) untuk ARTEX-INDONESIA. Panduan: docs/PEMASANGAN-WEB.md
+# Pasang sebagai /etc/oauth2-proxy/artex.cfg. Diuji dengan oauth2-proxy v7.15.6.
+# Tidak ada rahasia di berkas ini; keduanya dibaca dari berkas terpisah.
+
+# --- Penyedia identitas (IdP) -------------------------------------------------
+provider        = "oidc"
+oidc_issuer_url = "https://idp.soc.internal/realms/soc"
+client_id       = "artex-console"
+client_secret_file = "/etc/oauth2-proxy/client-secret"   # tanpa baris baru di akhir
+redirect_url    = "https://artex-console.soc.internal/oauth2/callback"
+scope           = "openid email profile"                 # Okta: tambahkan " groups"
+code_challenge_method = "S256"
+oidc_groups_claim     = "groups"
+# Bila IdP memakai CA internal yang belum dipercaya sistem:
+# provider_ca_files = ["/etc/ssl/artex/idp-ca.crt"]
+
+# --- Siapa yang boleh masuk ---------------------------------------------------
+# WAJIB. Konsol memberi peran viewer kepada SETIAP identitas yang lolos SSO,
+# termasuk yang grupnya tidak dikenal. Daftar ini yang mencegah pegawai lain
+# ikut melihat temuan dan jejak audit. Isinya harus sama dengan kunci
+# group_role_map di /etc/artex/console_sso.yaml.
+allowed_groups = ["soc-admin", "soc-lead", "soc-analyst"]
+email_domains  = ["*"]          # pembatasan dilakukan lewat grup di atas
+
+# --- Sesi ---------------------------------------------------------------------
+cookie_name        = "__Host-artex_sso"
+cookie_secret_file = "/etc/oauth2-proxy/cookie-secret"   # tepat 32 byte acak
+cookie_secure      = true
+cookie_httponly    = true
+cookie_samesite    = "lax"      # "strict" memutus alur kembali dari IdP
+# Perubahan grup atau pencabutan akun baru berlaku setelah sesi habis.
+cookie_expire          = "1h"
+cookie_refresh         = "0s"
+session_cookie_minimal = true   # token IdP tidak disimpan di peramban
+
+# --- Hubungan dengan nginx ----------------------------------------------------
+http_address      = "127.0.0.1:4180"
+reverse_proxy     = true
+trusted_proxy_ips = ["127.0.0.1/32"]
+set_xauthrequest  = true        # X-Auth-Request-Email / -Groups untuk nginx
+upstreams         = ["static://202"]
+footer            = "-"
+# Query string callback berisi kode otorisasi; log akses sudah ada di nginx.
+request_logging   = false

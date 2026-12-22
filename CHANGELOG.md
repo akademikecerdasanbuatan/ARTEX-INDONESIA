@@ -13,6 +13,21 @@ eksploitasi**.
 
 ---
 
+## [Belum dirilis]
+### Added
+- `docs/PEMASANGAN-WEB.md`: panduan memasang web app untuk banyak pengguna di
+  belakang nginx + TLS + SSO, dengan contoh konfigurasi oauth2-proxy, systemd,
+  nftables, dan `config/console_sso.example.yaml`.
+
+### Changed
+- Contoh nginx: SSO berlaku untuk semua location secara bawaan, `/api/*`
+  menjawab 401 JSON (bukan halaman login), POST dari origin lain ditolak, nama
+  host tak dikenal ditolak, dan approver tercatat sebagai email, bukan `sub`.
+- Mode SSO: sesi yang habis memuat ulang halaman ke SSO, tidak lagi
+  menampilkan form sandi lokal. Peran dan pemeriksaan otorisasi tidak berubah.
+
+---
+
 ## [0.6.0] — 2026-12-20 — Web app ARTEX-INDONESIA
 ### Added
 - **Situs publik** (`/`) dengan identitas merek AKBI dari brosur: logo

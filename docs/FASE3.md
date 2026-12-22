@@ -73,7 +73,7 @@ sehingga setiap approval selalu terikat ke operator SOC yang nyata.
   `python -m artex_id.server.auth hash 'Passw0rd'`.
 - **proxy_header** — untuk SSO SOC nyata: reverse proxy (oauth2-proxy + OIDC)
   mengautentikasi, lalu meneruskan `X-Forwarded-User` / `X-Forwarded-Groups`;
-  konsol memetakan grup → peran. Lihat `deploy/nginx.conf.example`.
+  konsol memetakan grup → peran. Lihat `docs/PEMASANGAN-WEB.md`.
 
 ### Menjalankan dengan auth
 ```bash
