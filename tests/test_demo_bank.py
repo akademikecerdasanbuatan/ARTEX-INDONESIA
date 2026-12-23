@@ -3,7 +3,12 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
+import socket
+import subprocess
+import sys
 import threading
+import time
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
@@ -115,3 +120,48 @@ def test_console_shows_plain_finding_status(played):
         httpd.shutdown()
         httpd.server_close()
     assert {(f["status"], f["confidence"]) for f in found} == {("confirmed", "high"), ("hypothesis", "medium")}
+
+
+def test_the_script_itself_plays_to_the_end(tmp_path):
+    """Start the real command, log in with the printed password, approve what
+    is asked. CI runs this on Windows too, where the presenters' laptops are."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    log = tmp_path / "demo.log"
+    base = f"http://127.0.0.1:{port}"
+
+    def call(path, body=None, cookie=""):
+        req = urllib.request.Request(
+            base + path, data=None if body is None else json.dumps(body).encode(),
+            headers={"Origin": base, "Content-Type": "application/json", "Cookie": cookie})
+        return urllib.request.urlopen(req, timeout=10)
+
+    def output():
+        return log.read_text(encoding="utf-8", errors="replace")
+
+    with log.open("wb") as fh:
+        proc = subprocess.Popen(
+            [sys.executable, "-u", str(PROJECT_ROOT / "examples" / "run_demo_bank.py"),
+             "--otomatis", "--jeda", "0.2", "--port", str(port)],
+            stdin=subprocess.DEVNULL, stdout=fh, stderr=subprocess.STDOUT)
+    try:
+        cookie, approved, deadline = "", 0, time.time() + 90
+        while "Demo selesai" not in output():
+            assert proc.poll() is None and time.time() < deadline, output()
+            time.sleep(0.2)
+            if not cookie:
+                found = re.search(r"kepala\.keamanan / (\S+)", output())
+                if not found or "Ctrl+C" not in output():
+                    continue
+                reply = call("/api/login", {"username": "kepala.keamanan", "password": found[1]})
+                cookie = reply.headers["Set-Cookie"].split(";")[0]
+            for a in json.load(call("/api/approvals", cookie=cookie)):
+                call("/api/approvals/decide", {"approval_id": a["approval_id"], "granted": True}, cookie)
+                approved += 1
+        assert approved == 2
+        for page in ("/console", "/regulator"):
+            assert call(page).status == 200
+    finally:
+        proc.kill()
+        proc.wait(timeout=10)

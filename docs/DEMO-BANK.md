@@ -15,6 +15,33 @@ Terminal menampilkan alamat, nama pengguna, dan sandi sekali pakai. Tampilkan
 Konsol Operator ke layar, dan simpan terminal untuk presenter. Buka Portal
 Pengawas di jendela penyamaran, karena satu peramban hanya menyimpan satu login.
 
+### Di Windows
+
+1. Pasang Python 3.11 atau lebih baru dari
+   [python.org](https://www.python.org/downloads/windows/). Bila muncul pilihan
+   **Add python.exe to PATH**, centang.
+2. Di halaman repo, klik **Code** lalu **Download ZIP**. Klik kanan berkasnya,
+   lalu pilih **Extract All**.
+3. Buka folder hasil ekstrak sampai terlihat folder `examples`. Klik kanan area
+   kosong, lalu pilih **Open in Terminal**. Bila tidak ada, ketik `powershell` di
+   bilah alamat folder, lalu tekan Enter.
+4. Jalankan:
+
+```powershell
+python -m pip install pyyaml cryptography
+python examples/run_demo_bank.py
+```
+
+Tiga hal yang sering menjebak:
+
+- **Ctrl+C mematikan demo.** Untuk menyalin teks dari Terminal, blok teksnya lalu
+  klik kanan.
+- **Jangan menyalakan demo dua kali.** Windows dapat membiarkan keduanya memakai
+  alamat yang sama tanpa peringatan, sehingga sandi yang benar pun ditolak. Tutup
+  semua Terminal, lalu nyalakan sekali.
+- **Tulisan berhenti bergerak?** Terminal terklik sehingga tampilannya dijeda.
+  Tekan Esc.
+
 ## Pembuka: mengapa sekarang
 
 - Group-IB mencatat jejak intrusi berbasis AI di 54 organisasi keuangan pada
