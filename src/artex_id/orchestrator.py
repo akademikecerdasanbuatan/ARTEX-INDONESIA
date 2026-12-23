@@ -148,7 +148,9 @@ class Orchestrator:
                     kind="decision", tool=action.tool, target=action.target,
                     tier=action.tier.name, outcome="deny", actor="agent-auth",
                     detail=f"unauthenticated: {why}", dry_run=not self.armed))
-                self.graph.record_attempt(Attempt(action.action_id, action.tool, action.target, False, f"agent-auth reject: {why}"))
+                # Deliberately NOT a graph attempt: a sender without a key could
+                # otherwise mark any tool+target as already tried, so the
+                # genuine test is skipped, and put text in the LLM's prompt.
                 return
 
         if self.graph.already_tried(action.tool, action.target):

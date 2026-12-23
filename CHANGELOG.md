@@ -32,6 +32,10 @@ eksploitasi**.
   switch, RoE, dan kebijakan diperiksa ulang sebelum eksekusi.
 - Masa berlaku RoE dibandingkan sebagai waktu, bukan teks. Sebelumnya RoE
   berzona +07:00 tetap berlaku hingga 7 jam setelah kedaluwarsa.
+- Perintah yang gagal autentikasi antar-agen tidak lagi dicatat di exploration
+  graph. Sebelumnya, pengirim tanpa kunci bisa membuat uji sah dengan alat dan
+  target yang sama terlewat, dan teksnya ikut masuk ke prompt planner LLM.
+  Penolakannya tetap tercatat di audit dan feed SIEM.
 
 ### Added (demo bank)
 - `examples/run_demo_bank.py`: demo lima babak untuk pimpinan bank dan
