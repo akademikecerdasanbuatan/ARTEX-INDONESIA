@@ -29,11 +29,15 @@ nosniff, frame-ancestors none, no-referrer). Request bodies are size-capped.
 
 RBAC: viewer < approver < admin. The approver recorded in the audit chain is
 the AUTHENTICATED identity, not a client-supplied name. With no Authenticator
-the console runs single-user as a local admin (bind 127.0.0.1 only).
+the console runs single-user as a local admin. That mode trusts whoever can
+reach the port, so it binds to loopback only and refuses requests that another
+website made through the operator's browser (see `_foreign_request`).
 """
 from __future__ import annotations
 
+import ipaddress
 import json
+import re
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -81,6 +85,20 @@ SECURITY_HEADERS = {
 
 MAX_JSON_BODY = 64 * 1024              # login / decide payloads are tiny
 MAX_AUDIT_UPLOAD = 20 * 1024 * 1024    # an exported audit.jsonl
+
+
+# Host values a browser can only send when the address bar really names this
+# machine. Any port: `ssh -L 9000:127.0.0.1:8787` arrives as localhost:9000.
+_LOCAL_HOST = re.compile(r"(localhost|127(\.\d{1,3}){3}|\[::1\])(:\d{1,5})?", re.IGNORECASE)
+
+
+def is_loopback(host: str) -> bool:
+    if host.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:                  # "" (all interfaces) or a DNS name
+        return False
 
 
 class ConsoleState:
@@ -137,6 +155,28 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             return Identity("local", "admin")   # no-auth single-user mode
         return auth.identity(self.headers)
 
+    def _foreign_request(self) -> bool:
+        """No-auth mode only: answer 403 to requests coming from another site.
+
+        Without a login there is no cookie for SameSite to protect, so any page
+        the operator opens could POST a STOP here. Two checks close that:
+          * Host must be a loopback name, which stops a foreign domain that
+            re-resolves to 127.0.0.1 (DNS rebinding) from reading or approving;
+          * a POST must carry the Origin of this very console. Browsers always
+            send it and pages cannot forge it. A missing one is refused too.
+        With auth enabled the reverse proxy owns Host/Origin (deploy/nginx)."""
+        if self._state().auth is not None:
+            return False
+        host = self.headers.get("Host", "")
+        if not _LOCAL_HOST.fullmatch(host):
+            self._json({"error": "Host ditolak: tanpa login, buka konsol lewat "
+                                 "http://127.0.0.1 atau http://localhost"}, 403)
+            return True
+        if self.command == "POST" and self.headers.get("Origin", "").lower() != f"http://{host}".lower():
+            self._json({"error": f"permintaan dari luar konsol ditolak (perlu header Origin: http://{host})"}, 403)
+            return True
+        return False
+
     def _require(self, role: str) -> Identity | None:
         ident = self._identity()
         if ident is None:
@@ -186,6 +226,8 @@ class ConsoleHandler(BaseHTTPRequestHandler):
 
     # --- GET -----------------------------------------------------------
     def do_GET(self) -> None:
+        if self._foreign_request():
+            return
         parsed = urlparse(self.path)
         route, qs = parsed.path, parse_qs(parsed.query)
         st = self._state()
@@ -299,6 +341,8 @@ class ConsoleHandler(BaseHTTPRequestHandler):
 
     # --- POST ----------------------------------------------------------
     def do_POST(self) -> None:
+        if self._foreign_request():
+            return
         route = urlparse(self.path).path
         st = self._state()
 
@@ -428,6 +472,8 @@ class ConsoleServer(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self, state: ConsoleState, host: str = "127.0.0.1", port: int = 8787):
+        if state.auth is None and not is_loopback(host):
+            raise ValueError(f"tanpa auth, konsol hanya boleh bind ke loopback (bukan '{host}')")
         super().__init__((host, port), ConsoleHandler)
         self.state = state
         self.host, self.port = host, port

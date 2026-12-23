@@ -15,6 +15,10 @@ eksploitasi**.
 
 ## [Belum dirilis]
 ### Security
+- Tanpa `--auth`, situs lain yang dibuka di peramban operator tidak lagi bisa
+  menekan STOP, membaca data, atau memutus approval: `Host` harus loopback dan
+  POST harus ber-`Origin` konsol sendiri. **Mengubah perilaku:** skrip lokal
+  perlu mengirim `Origin`, dan `--host` selain loopback memerlukan `--auth`.
 - RoE ditandatangani dengan Ed25519 atas seluruh isinya (`roe_auth.py`,
   `examples/sign_roe.py`). Sebelumnya hanya hash tanpa kunci yang melewatkan
   8 dari 13 isian, termasuk penandatangan, tier otomatis, dan jam uji.

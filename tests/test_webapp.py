@@ -27,7 +27,10 @@ def _start(orch, auth=None):
 
 def _req(httpd, method, path, body=None, headers=None):
     c = http.client.HTTPConnection("127.0.0.1", httpd.server_address[1], timeout=5)
-    c.request(method, path, body=body, headers=headers or {})
+    headers = dict(headers or {})
+    if method == "POST":                 # what a browser sends from the console itself
+        headers.setdefault("Origin", f"http://127.0.0.1:{httpd.server_address[1]}")
+    c.request(method, path, body=body, headers=headers)
     r = c.getresponse()
     data = r.read()
     out = (r.status, {k.lower(): v for k, v in r.getheaders()}, data)
@@ -151,6 +154,7 @@ def test_verify_does_not_write_to_engagement_audit(app, orch):
 def test_oversized_bodies_rejected(app):
     c = http.client.HTTPConnection("127.0.0.1", app.server_address[1], timeout=5)
     c.putrequest("POST", "/api/tools/verify-audit")
+    c.putheader("Origin", f"http://127.0.0.1:{app.server_address[1]}")
     c.putheader("Content-Length", str(MAX_AUDIT_UPLOAD + 1))
     c.endheaders()
     assert c.getresponse().status == 413

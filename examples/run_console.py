@@ -51,7 +51,7 @@ from artex_id.models import ActionRequest, Asset, AuditEvent  # noqa: E402
 from artex_id.planner import RuleBasedPlanner  # noqa: E402
 from artex_id.profiles import list_profiles, profile_path  # noqa: E402
 from artex_id.roe_auth import load_signature  # noqa: E402
-from artex_id.server import Authenticator, WebApprovalGate, serve  # noqa: E402
+from artex_id.server import Authenticator, WebApprovalGate, is_loopback, serve  # noqa: E402
 from artex_id.signing import SigningError, load_public_key  # noqa: E402
 
 # Written to STOP by Ctrl+C. Unlike an admin's STOP it does not outlive the run.
@@ -160,6 +160,8 @@ def main() -> None:
     ap.add_argument("--release-stop", default=None, metavar="ALASAN",
                     help="cabut STOP dari admin; alasan dicatat di audit")
     args = ap.parse_args()
+    if not args.auth and not is_loopback(args.host):
+        sys.exit(f"--host {args.host} membutuhkan --auth: tanpa login, siapa pun di jaringan menjadi admin.")
 
     cfg_path = str(profile_path(args.profile)) if args.profile else args.config
     roe = load_roe(cfg_path)

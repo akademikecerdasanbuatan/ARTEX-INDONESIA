@@ -79,6 +79,12 @@ terisolasi.
 - Data dari server (termasuk *rationale* planner LLM yang bisa memuat teks
   dari target) selalu dirender sebagai teks, tidak pernah sebagai HTML.
 - Cookie sesi `HttpOnly; SameSite=Strict` (sejak Fase 3) menutup CSRF.
+- Tanpa `--auth` tidak ada cookie yang bisa dijaga, jadi server memeriksa asal
+  permintaan: `Host` harus loopback (`127.0.0.1`, `localhost`) dan setiap POST
+  harus membawa `Origin` konsol itu sendiri; selain itu 403. Skrip lokal
+  menambahkannya sendiri, mis. `curl -X POST -H 'Origin: http://127.0.0.1:8787'
+  http://127.0.0.1:8787/api/control/stop`.
+- `--host` selain loopback ditolak tanpa `--auth`.
 - Body dibatasi (64 KB JSON, 20 MB unggahan) → 413.
 - Server tetap bind `127.0.0.1`; ekspos hanya lewat reverse proxy TLS + SSO.
   Contoh nginx kini menyertakan HSTS, `client_max_body_size 20m`, dan opsi
