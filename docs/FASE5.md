@@ -29,7 +29,8 @@ orch = Orchestrator(roe=roe, workdir=wd, planner=planner, agent_auth=authn)
 ```
 Opt-in: tanpa `agent_auth`, orchestrator memakai kepercayaan in-process
 (perilaku Fase 1–4). Verifikasi gagal → audit `decision/deny` aktor
-`agent-auth` + telemetry + aksi dibuang.
+`agent-auth` + telemetry + aksi dibuang. Penolakan ini tidak dihitung
+sebagai percobaan, jadi pesan palsu tidak bisa membuat uji sah terlewat.
 
 Terkunci di uji: envelope valid lolos; replay, tamper, agen tak terdaftar,
 peran worker, dan tanpa envelope semuanya ditolak; orchestrator membuang

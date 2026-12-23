@@ -1,8 +1,12 @@
+import json
+
 from artex_id import (
     AgentAuthenticator, AgentIdentity, AgentRegistry, MessageSigner, new_key,
     Orchestrator, RiskTier, RuleBasedPlanner, SignedPlanner,
 )
+from artex_id.llm import MockLLMPlanner
 from artex_id.models import ActionRequest
+from artex_id.planner import Planner
 
 
 def _setup():
@@ -67,7 +71,11 @@ def test_orchestrator_drops_unauthenticated(roe, tmp_path):
     orch.planner = RuleBasedPlanner()
     orch.seed_host("10.10.0.5")
     orch.run(max_rounds=2)
-    assert all(not a.ok and "agent-auth" in a.summary for a in orch.graph.attempts)
+    events = [json.loads(ln) for ln in (tmp_path / "audit.jsonl").read_text().splitlines()]
+    refused = [e for e in events if e["actor"] == "agent-auth"]
+    assert refused and all(e["payload"]["decision"] == "deny" for e in refused)
+    assert not any(e["kind"] == "action" for e in events)
+    assert orch.graph.attempts == []
 
 
 def test_orchestrator_accepts_signed(roe, tmp_path):
@@ -82,3 +90,36 @@ def test_orchestrator_accepts_signed(roe, tmp_path):
     orch.run(max_rounds=2)
     good = [a for a in orch.graph.attempts if a.target == "10.10.0.5" and a.ok]
     assert good, "signed proposal should be processed"
+
+
+class _RogueFirst(Planner):
+    """A forged request reaches the orchestrator before the genuine planner's."""
+
+    def __init__(self, forged, inner):
+        self.forged, self.inner = [forged], inner
+
+    def propose(self, roe, graph):
+        return [self.forged.pop()] if self.forged else self.inner.propose(roe, graph)
+
+
+def test_forged_request_does_not_block_the_genuine_test(roe, tmp_path):
+    """Otherwise anyone who can send a message, without any key, decides which
+    tests are silently skipped."""
+    _, signer, authn = _setup()
+    orch = Orchestrator(roe=roe, workdir=tmp_path, agent_auth=authn,
+                        planner=_RogueFirst(_act(), SignedPlanner(RuleBasedPlanner(), signer)))
+    orch.seed_host("10.10.0.5")
+    orch.run(max_rounds=3)
+    assert [(a.tool, a.target, a.ok) for a in orch.graph.attempts] == [("recon_nmap", "10.10.0.5", True)]
+
+
+def test_forged_request_text_never_reaches_the_model(roe, tmp_path):
+    _, signer, authn = _setup()
+    prompts = []
+    llm = MockLLMPlanner(lambda system, user: prompts.append(user) or "[]")
+    forged = _act()
+    forged.target = "FORGED-TARGET"
+    orch = Orchestrator(roe=roe, workdir=tmp_path, agent_auth=authn,
+                        planner=_RogueFirst(forged, SignedPlanner(llm, signer)))
+    orch.run(max_rounds=3)
+    assert prompts and not any("FORGED-TARGET" in p for p in prompts)
