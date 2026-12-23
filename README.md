@@ -105,6 +105,17 @@ Demo menunjukkan: RoE + tanda tangan, scope default-deny (host di luar scope
 audit chain yang terverifikasi, dan laporan yang memisahkan temuan
 terkonfirmasi dari hipotesis. **Tidak ada paket yang keluar dari mesin.**
 
+## Demo untuk pimpinan bank dan otoritas
+
+```bash
+pip install pyyaml cryptography
+python3 examples/run_demo_bank.py
+```
+
+Lima babak: agen AI yang dibajak dan agen penyusup mencoba mencapai core
+banking, dan control plane menahannya. Simulasi dengan data contoh, tanpa
+paket keluar. Panduan presenter: [`docs/DEMO-BANK.md`](docs/DEMO-BANK.md).
+
 ## Web app ARTEX-INDONESIA — situs, Konsol Operator, Portal Pengawas
 
 ```bash

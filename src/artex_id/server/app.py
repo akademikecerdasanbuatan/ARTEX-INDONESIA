@@ -302,7 +302,8 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             return
 
         if route == "/api/findings":
-            self._json([asdict(f) for f in orch.evidence.findings.values()])
+            self._json([dict(asdict(f), status=f.status.value, confidence=f.confidence.value)
+                        for f in orch.evidence.findings.values()])
             return
 
         if route == "/api/telemetry":

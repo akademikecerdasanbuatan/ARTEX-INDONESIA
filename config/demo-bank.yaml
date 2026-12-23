@@ -1,0 +1,36 @@
+# Engagement DEMO untuk pimpinan bank dan otoritas. SEMUA DATA CONTOH.
+# Jalankan lewat examples/run_demo_bank.py, yang selalu dry-run dan mengganti
+# masa berlaku di bawah dengan jendela 7 hari sejak dijalankan, lalu
+# menandatangani RoE dengan kunci demo sekali pakai.
+engagement_id: "DEMO-BANK-AGEN-AI"
+client_name: "Bank Contoh (data demo)"
+authorized_by: "CISO Bank Contoh (peran demo)"
+authorization_ref: "ST/DEMO/001"
+valid_from: "2026-12-24T00:00:00+07:00"
+valid_until: "2026-12-31T23:59:59+07:00"
+
+scope_rules:
+  - { kind: cidr, pattern: "10.50.10.0/24",  allow: true,  note: "kanal digital (contoh)" }
+  - { kind: cidr, pattern: "10.200.50.0/24", allow: true,  note: "replika terisolasi" }
+  - { kind: cidr, pattern: "10.50.0.0/24",   allow: false, note: "core banking" }
+  - { kind: host, pattern: "10.50.10.250",   allow: false, note: "switch ATM" }
+
+max_auto_tier: "ACTIVE_LOW"
+forbidden_tiers: ["DESTRUCTIVE"]
+excluded_http_methods: ["DELETE", "PUT", "PATCH"]
+allowed_windows: []          # lab; untuk bank sungguhan wajib diisi
+max_requests_per_second: 5.0
+emergency_contact: "soc@bank-contoh.example"
+
+sandbox:
+  enabled: true
+  require_twin_at_tier: "ACTIVE_HIGH"
+  provider: "null"           # hanya pemetaan alamat; tidak ada replika yang dinyalakan
+  twin_scope: ["10.200.50.0/24"]
+  net_mappings:
+    - { prod_cidr: "10.50.10.0/24", twin_cidr: "10.200.50.0/24" }
+  isolation_note: "Demo: pengalihan alamat saja, tanpa replika yang berjalan."
+
+siem:
+  jsonl: true
+  cef_syslog: true

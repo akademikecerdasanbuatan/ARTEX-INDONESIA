@@ -33,6 +33,13 @@ eksploitasi**.
 - Masa berlaku RoE dibandingkan sebagai waktu, bukan teks. Sebelumnya RoE
   berzona +07:00 tetap berlaku hingga 7 jam setelah kedaluwarsa.
 
+### Added (demo bank)
+- `examples/run_demo_bank.py`: demo lima babak untuk pimpinan bank dan
+  otoritas. Agen AI yang dibajak dan agen penyusup ditahan gate yang asli;
+  uji berisiko tinggi menunggu manusia lalu dialihkan ke alamat replika.
+  Selalu dry-run, data contoh, kunci dan sandi sekali pakai, dan masa berlaku
+  7 hari sejak dijalankan. Panduan presenter: `docs/DEMO-BANK.md`.
+
 ### Added
 - Jejak audit bertanda tangan Ed25519 (`--audit-key`) dengan hash terakhir di
   luar server (`--audit-anchor`, `--audit-anchor-url`). Perubahan, penghapusan,
@@ -42,6 +49,8 @@ eksploitasi**.
 - `--release-stop "alasan"`: mencabut STOP dari admin, tercatat di audit.
 
 ### Fixed
+- Konsol menampilkan status dan keyakinan temuan sebagai `confirmed` / `high`,
+  bukan nama internal `FindingStatus.CONFIRMED` / `Confidence.HIGH`.
 - Penulisan audit serentak (mis. beberapa login bersamaan) tidak lagi memutus
   rantai.
 - Portal Pengawas tidak lagi menyatakan VALID untuk berkas kosong, atau bila
