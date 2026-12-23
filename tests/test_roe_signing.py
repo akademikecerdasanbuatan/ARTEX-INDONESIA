@@ -1,5 +1,6 @@
 """Ed25519-signed RoE and the arming gate built on it. Nothing is executed:
 armed orchestrators here are only constructed."""
+import os
 import builtins
 import dataclasses
 import json
@@ -79,7 +80,8 @@ def test_reloading_the_same_file_keeps_the_signature_valid(tmp_path, keys):
 
 
 def test_private_key_is_owner_only_and_never_overwritten(keys, tmp_path):
-    assert stat.S_IMODE((tmp_path / "priv.pem").stat().st_mode) == 0o600
+    if os.name == "posix":      # Windows has no such mode bits; the folder's ACL applies
+        assert stat.S_IMODE((tmp_path / "priv.pem").stat().st_mode) == 0o600
     with pytest.raises(signing.SigningError):
         signing.generate_keypair(tmp_path / "priv.pem", tmp_path / "new.pem")
     with pytest.raises(signing.SigningError):

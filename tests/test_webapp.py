@@ -77,7 +77,7 @@ def test_pages_have_no_inline_script_or_style():
     import re
     from artex_id.server.app import STATIC
     for name in ("index.html", "console.html", "regulator.html"):
-        html = (STATIC / name).read_text()
+        html = (STATIC / name).read_text(encoding="utf-8")
         assert not re.search(r"<script(?![^>]*\bsrc=)[^>]*>", html), name
         assert "<style" not in html and " style=" not in html, name
         assert not re.search(r"\son[a-z]+=", html), name   # no onclick= etc.
