@@ -37,6 +37,14 @@ eksploitasi**.
   target yang sama terlewat, dan teksnya ikut masuk ke prompt planner LLM.
   Penolakannya tetap tercatat di audit dan feed SIEM.
 
+### Fixed (kebersihan repo, issue #10)
+- `.gitignore` kini juga mencakup konfigurasi klien di `config/` (kecuali
+  contoh, demo, dan profil), konfigurasi SSO, sertifikat, feed CEF, dan
+  `.env.*`. `tests/test_repo_hygiene.py` menggagalkan CI bila berkas yang
+  seharusnya diabaikan ikut ter-commit.
+- README meminta RoE diisi di salinan yang diabaikan git, bukan di berkas
+  contoh yang ikut ter-commit.
+
 ### Added (demo bank)
 - `examples/run_demo_bank.py`: demo lima babak untuk pimpinan bank dan
   otoritas. Agen AI yang dibajak dan agen penyusup ditahan gate yang asli;
