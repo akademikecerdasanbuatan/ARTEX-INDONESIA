@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 
 from ..models import ActionRequest, ActionResult, RiskTier
+from ..target import parse_target
 from .base import ToolAdapter
 
 
@@ -26,13 +27,14 @@ class NucleiWebAdapter(ToolAdapter):
     requires_binary = "nuclei"
 
     def plan_command(self, action: ActionRequest) -> list[str]:
-        url = action.target
+        url = str(parse_target(action.target))
         severity = action.params.get("severity", "low,medium,high,critical")
         # -ni: no interactsh (no external callbacks). -etags excludes
-        # intrusive categories. -jsonl for machine-readable findings.
+        # intrusive categories. -dr: a redirect may lead to a host that was
+        # never scope-checked, so none is followed. -jsonl for machine-readable findings.
         return [
             "nuclei", "-u", url, "-jsonl", "-silent",
-            "-ni",
+            "-ni", "-dr",
             "-etags", "intrusive,dos,fuzz,brute-force",
             "-severity", severity,
         ]

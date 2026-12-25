@@ -15,6 +15,17 @@ eksploitasi**.
 
 ## [Belum dirilis]
 ### Security
+- Pemeriksaan scope diperketat. Scope, twin, dan alat kini memakai satu parser
+  target (`target.py`); target yang tidak berbentuk host, host:port, atau URL
+  http(s) sederhana ditolak. Aturan larangan tidak lagi bergantung pada huruf
+  besar/kecil, dan `url_prefix` dibandingkan per bagian URL, bukan per teks.
+- Mode armed menolak nama host yang mengarah ke alamat terlarang, dan nuclei
+  tidak mengikuti redirect. Target yang ditolak tepat sebelum eksekusi tercatat
+  di audit; sebelumnya run berhenti dengan galat.
+- **Mengubah perilaku:** pola scope yang tidak sah (mis. `*.bank.example`, host
+  dengan port, atau CIDR keliru) kini ditolak saat RoE dimuat. Sebelumnya aturan
+  larangan seperti itu diam-diam tidak pernah berlaku. Larangan `url_prefix`
+  kini juga menolak target di atas jalur itu, termasuk host-nya.
 - Tanpa `--auth`, situs lain yang dibuka di peramban operator tidak lagi bisa
   menekan STOP, membaca data, atau memutus approval: `Host` harus loopback dan
   POST harus ber-`Origin` konsol sendiri. **Mengubah perilaku:** skrip lokal

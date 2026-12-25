@@ -24,9 +24,9 @@ import shutil
 import subprocess
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from urllib.parse import urlparse, urlunparse
 
 from .models import RiskTier
+from .target import Target, TargetError, parse_target
 
 
 # --- config ------------------------------------------------------------
@@ -55,21 +55,12 @@ class SandboxConfig:
 
 
 # --- target helpers ----------------------------------------------------
-def _split(target: str):
-    """Return (scheme, host, port, rest, is_url)."""
-    if "://" in target:
-        p = urlparse(target)
-        return p.scheme, (p.hostname or ""), p.port, p, True
-    host, _, port = target.partition(":")
-    return "", host, (int(port) if port.isdigit() else None), None, False
-
-
-def _rebuild(original: str, new_host: str) -> str:
-    scheme, host, port, parsed, is_url = _split(original)
-    if is_url:
-        netloc = new_host + (f":{port}" if port else "")
-        return urlunparse((parsed.scheme, netloc, parsed.path, parsed.params, parsed.query, parsed.fragment))
-    return new_host + (f":{port}" if port else "")
+def _parse(target: str) -> Target | None:
+    """Same reading as ScopeGuard; an ambiguous target has no twin."""
+    try:
+        return parse_target(target)
+    except TargetError:
+        return None
 
 
 # --- sandbox -----------------------------------------------------------
@@ -81,37 +72,40 @@ class Sandbox:
         return self.cfg.enabled and tier >= self.cfg.require_twin_at_tier
 
     def is_twin_target(self, target: str) -> bool:
-        _, host, *_ = _split(target)
-        for c in self.cfg.twin_scope:
-            try:
-                if ipaddress.ip_address(host) in ipaddress.ip_network(c, strict=False):
-                    return True
-            except ValueError:
-                continue
+        parsed = _parse(target)
+        if parsed is None:
+            return False
+        if parsed.ip is not None:
+            for c in self.cfg.twin_scope:
+                try:
+                    if parsed.ip in ipaddress.ip_network(c, strict=False):
+                        return True
+                except ValueError:
+                    continue
         # also treat any explicit twin host as a twin target
-        return any(host == hm.twin.split("://")[-1].split(":")[0] for hm in self.cfg.host_mappings)
+        return any(parsed.host == hm.twin.split("://")[-1].split(":")[0].lower()
+                   for hm in self.cfg.host_mappings)
 
     def map_to_twin(self, target: str) -> str | None:
-        _, host, _, _, _ = _split(target)
-        if not host:
+        parsed = _parse(target)
+        if parsed is None:
             return None
         # 1) explicit host mapping
         for hm in self.cfg.host_mappings:
-            if host == hm.prod:
-                return _rebuild(target, hm.twin)
+            if parsed.host == hm.prod.lower():
+                return parsed.with_host(hm.twin)
         # 2) network remap preserving host offset
         for nm in self.cfg.net_mappings:
             try:
                 pnet = ipaddress.ip_network(nm.prod_cidr, strict=False)
                 tnet = ipaddress.ip_network(nm.twin_cidr, strict=False)
-                ip = ipaddress.ip_address(host)
             except ValueError:
                 continue
-            if ip in pnet:
-                offset = int(ip) - int(pnet.network_address)
+            if parsed.ip is not None and parsed.ip in pnet:
+                offset = int(parsed.ip) - int(pnet.network_address)
                 if offset <= int(tnet.broadcast_address) - int(tnet.network_address):
-                    twin_ip = str(tnet.network_address + offset)
-                    return _rebuild(target, twin_ip)
+                    twin_ip = tnet.network_address + offset
+                    return parsed.with_host(f"[{twin_ip}]" if twin_ip.version == 6 else str(twin_ip))
         return None
 
 
