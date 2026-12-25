@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import secrets
 import sys
 import tempfile
@@ -235,11 +234,10 @@ def main() -> None:
         print(f"\n>> {title}")
 
     orch = build(workdir, gate, wait)
-    os.environ.setdefault("ARTEX_CONSOLE_SECRET", secrets.token_hex(32))
     passwords = {u: secrets.token_urlsafe(6) for u in (APPROVER, SUPERVISOR)}
     auth = Authenticator({"mode": "builtin", "users": [
         {"username": APPROVER, "role": "admin", "password_hash": hash_password(passwords[APPROVER])},
-        {"username": SUPERVISOR, "role": "viewer", "password_hash": hash_password(passwords[SUPERVISOR])},
+        {"username": SUPERVISOR, "role": "regulator", "password_hash": hash_password(passwords[SUPERVISOR])},
     ]})
     httpd = serve(orch, gate, port=args.port, authenticator=auth)
     url = f"http://127.0.0.1:{args.port}"

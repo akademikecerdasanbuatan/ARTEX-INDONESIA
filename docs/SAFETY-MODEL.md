@@ -50,13 +50,24 @@ python examples/run_console.py --config config/engagement.yaml --armed --roe-pub
 
 ## 4. Data & privasi (UU PDP)
 - Minimisasi: tangkap hanya yang perlu untuk bukti.
-- Masking PII pada traffic capture & evidence.
+- Bukti disamarkan otomatis sebelum disimpan (`pii.py`): NIK, NPWP, kartu,
+  email, nomor ponsel, nama/rekening/alamat/saldo yang diawali nama isiannya,
+  serta sandi, token, dan cookie. Nilai asli tidak disimpan dan tidak bisa
+  dipulihkan. **Batas:** nama atau alamat di dalam kalimat bebas tidak dikenali,
+  jadi manusia tetap memeriksa bukti sebelum laporan dibagikan.
 - Retensi terbatas + penghapusan terjadwal pasca-laporan.
 
 ## 5. Human-in-command
-- `KillSwitch` (file `STOP` di workdir) menghentikan seluruh run seketika.
+- `KillSwitch` (file `STOP` di workdir) menghentikan run, termasuk alat yang
+  sedang berjalan (dalam sekitar satu detik).
 - Approval oleh manusia bernama; tercatat (siapa, kapan, catatan).
 - Tidak ada "approve all"; agen tidak bisa menyetujui atas nama manusia.
+
+### Laju permintaan
+`max_requests_per_second` diteruskan ke alat. Batas yang perlu diketahui: pada
+nmap, batas itu berlaku untuk pemindaian port; deteksi versi (`-sV`) hanya
+dibatasi satu koneksi pada satu waktu. Pada nuclei batasnya rata-rata per
+detik; dalam uji lokal dengan batas 5, satu detik tersibuk memuat 8 permintaan.
 
 ## 6. Integritas jejak
 - Audit log hash-chained dan bertanda tangan (`docs/JEJAK-AUDIT.md`); jalankan `AuditLog.verify()` sebelum menerbitkan

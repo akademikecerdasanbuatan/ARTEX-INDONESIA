@@ -45,7 +45,7 @@ secara terotorisasi dan terukur.
 | Jejak yang tak-terubah (auditability) | Hash-chained audit, `verify()` | `audit.py` |
 | Pemisahan temuan vs dugaan | EvidenceStore status | `evidence.py`, `report.py` |
 | Pembatasan aksi destruktif | `forbidden_tiers`, excluded methods, deny-list | `policy.py` |
-| Perlindungan data uji (PDP) | Masking PII, self-host/VPC, retensi | desain traffic capture (Fase 3) |
+| Perlindungan data uji (PDP) | Masking PII pada bukti; self-host/VPC dan retensi tetap tugas operator | `pii.py`, `evidence.py` |
 
 ## 4. Checklist sebelum setiap engagement
 

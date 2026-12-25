@@ -206,6 +206,13 @@ def verify_lines(lines: Iterable[str], *, public_key=None, anchors: Iterable[str
     Without `public_key` only the hash chain is checked, which does not stop
     someone who recomputes it. Without `anchors` (JSONL lines from the external
     store) a cut-off tail goes unnoticed. The message says what was checked."""
+    try:
+        return _verify_lines(lines, public_key, anchors, engagement_id)
+    except (ValueError, TypeError, RecursionError) as exc:
+        return False, f"unreadable event ({type(exc).__name__})"
+
+
+def _verify_lines(lines, public_key, anchors, engagement_id) -> tuple[bool, str]:
     kid = signing.key_id(public_key) if public_key is not None else ""
     prev = "GENESIS"
     hashes: list[str] = []
@@ -214,7 +221,7 @@ def verify_lines(lines: Iterable[str], *, public_key=None, anchors: Iterable[str
             continue
         try:
             ev = json.loads(line)
-        except (json.JSONDecodeError, RecursionError):
+        except (ValueError, RecursionError):
             return False, f"line #{i} is not valid JSON"
         if not isinstance(ev, dict) or any(k not in ev for k in _REQUIRED):
             return False, f"event #{i} is missing required fields"
@@ -303,7 +310,7 @@ def summarize_lines(lines: Iterable[str]) -> dict:
             continue
         try:
             ev = json.loads(line)
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):
             continue
         if not isinstance(ev, dict):
             continue

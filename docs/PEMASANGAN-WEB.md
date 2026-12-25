@@ -46,19 +46,19 @@ Buat klien OIDC *confidential* (authorization code + PKCE S256):
 - Client ID: `artex-console`
 - Redirect URI: `https://artex-console.soc.internal/oauth2/callback` (persis)
 
-Buat tiga grup dan masukkan anggotanya:
+Buat empat grup dan masukkan anggotanya:
 
 | Grup IdP | Peran | Boleh |
 |---|---|---|
+| `soc-pengawas` | regulator | hanya Portal Pengawas: checklist, laporan, unduh dan verifikasi audit |
 | `soc-analyst` | viewer | membaca, memverifikasi audit, mengunduh laporan |
 | `soc-lead` | approver | + menyetujui / menolak aksi |
 | `soc-admin` | admin | + menekan STOP |
 
-Pengawas (OJK/BI/BSSN) cukup peran viewer. Bila ingin grup sendiri, misalnya
-`soc-pengawas`, tambahkan di **dua** tempat pada langkah 4. Viewer melihat
-seluruh data engagement, bukan hanya Portal Pengawas.
+Pengawas (OJK/BI/BSSN) masuk ke `soc-pengawas`; viewer melihat seluruh data
+engagement. Nama grup lain harus diganti di **dua** tempat pada langkah 4.
 
-Aktifkan MFA di IdP untuk ketiga grup. Lalu sesuaikan dengan penyedianya:
+Aktifkan MFA di IdP untuk semua grup. Lalu sesuaikan dengan penyedianya:
 
 - **Keycloak** — pada client scope *dedicated* klien, tambah mapper *Group
   Membership*: claim `groups`, **Full group path = Off** (bila On, grup
@@ -215,7 +215,8 @@ Lalu dengan peramban, satu akun per baris:
 
 | Akun | Harus terjadi |
 |---|---|
-| di luar ketiga grup | ditolak (403) setelah login |
+| di luar keempat grup | ditolak (403) setelah login |
+| `soc-pengawas` | Portal Pengawas terbuka; Konsol menampilkan "tidak memiliki akses" |
 | `soc-analyst` | konsol terbuka; tidak ada tombol Setujui maupun STOP |
 | `soc-lead` | dapat memutuskan approval; tidak ada STOP |
 | `soc-admin` | tombol STOP ada dan berfungsi |
@@ -241,8 +242,12 @@ menekan tombol. Approval yang tidak diputus dalam 15 menit ditolak otomatis.
   sebagai insiden: simpan foldernya sebagai bukti, jangan dihapus.
 - **Log:** `/var/log/nginx/artex-access.log` mencatat pengguna per permintaan;
   login dan penolakan ada di `journalctl -u oauth2-proxy`. Dalam mode SSO,
-  login **tidak** masuk ke `audit.jsonl`; approval dan STOP tetap masuk. Kirim
-  kedua log itu ke SIEM.
+  login **tidak** masuk ke `audit.jsonl`; approval dan STOP tetap masuk. Siapa
+  yang membuka laporan dan mengunduh audit ada di
+  `/var/lib/artex/<engagement_id>/access.jsonl`. Kirim ketiga log itu ke SIEM.
+- **Rahasia proxy (opsional):** lapis kedua bila nftables gagal. Aktifkan
+  `shared_secret_env` di `console_sso.yaml`, isi env itu lewat `EnvironmentFile`
+  systemd, dan aktifkan baris `include` di nginx dengan rahasia yang sama.
 - **Firewall:** aturan port loopback dimuat saat konsol start. Bila layanan
   `nftables` dimuat ulang sesudahnya, aturan bisa terhapus; periksa dengan
   `nft list table inet artex_web`, muat lagi dengan
@@ -258,7 +263,7 @@ menekan tombol. Approval yang tidak diputus dalam 15 menit ditolak otomatis.
 | 502 di semua halaman | oauth2-proxy atau konsol mati; atau nginx tidak berjalan sebagai `www-data` sehingga ditolak nftables |
 | 403 setelah login, padahal grupnya benar | klaim `groups` tidak ada di ID token, berawalan `/` (Keycloak), atau berupa Object ID (Entra) |
 | 500 di `/oauth2/callback` | lihat `journalctl -u oauth2-proxy`: client secret salah, email belum terverifikasi, atau jam server meleset |
-| Masuk, tetapi peran hanya viewer | nama grup ada di `allowed_groups` namun tidak di `group_role_map` |
+| Masuk, tetapi "tanpa peran" dan semua data 403 | nama grup ada di `allowed_groups` namun tidak di `group_role_map` |
 | 403 saat Setujui / STOP | peran kurang; atau nama host di blok `map` nginx belum diganti |
 
 ## Yang dijaga konfigurasi ini

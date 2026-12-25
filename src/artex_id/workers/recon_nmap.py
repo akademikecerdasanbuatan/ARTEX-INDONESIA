@@ -11,7 +11,18 @@ from __future__ import annotations
 import re
 
 from ..models import ActionRequest, ActionResult, Asset, RiskTier
+from ..pii import mask_text
 from .base import ToolAdapter
+
+
+def _count_ports(spec: str) -> int:
+    total = 0
+    for part in spec.split(","):
+        m = re.fullmatch(r"(?:[TU]:)?(\d{1,5})(?:-(\d{1,5}))?", part.strip())
+        if not m:
+            return 65535                 # a name or open range: assume all
+        total += max(1, int(m[2] or m[1]) - int(m[1]) + 1)
+    return min(total, 65535)
 
 
 class NmapReconAdapter(ToolAdapter):
@@ -19,13 +30,22 @@ class NmapReconAdapter(ToolAdapter):
     tier = RiskTier.ACTIVE_LOW
     requires_binary = "nmap"
 
-    def plan_command(self, action: ActionRequest) -> list[str]:
+    def plan_command(self, action: ActionRequest, rps: float) -> list[str]:
         host = action.target.split("://")[-1].split("/")[0]
         ports = str(action.params.get("ports", "1-1024"))
         # -sV light version detection, -T3 polite timing, -Pn skip host
         # discovery ping (some FSI hosts block ICMP). Explicitly NO -A,
         # NO --script that could be intrusive.
-        return ["nmap", "-sV", "--version-light", "-T3", "-p", ports, host]
+        # --max-rate caps the port scan. nmap does not apply it to version
+        # detection, so --max-parallelism 1 keeps that to one connection at
+        # a time.
+        return ["nmap", "-sV", "--version-light", "-T3",
+                "--max-rate", f"{rps:g}", "--max-parallelism", "1", "--max-retries", "2",
+                "-p", ports, host]
+
+    def timeout_seconds(self, action: ActionRequest, rps: float) -> float:
+        """Room for every port plus two retries at the allowed rate."""
+        return 600.0 + 3 * _count_ports(str(action.params.get("ports", "1-1024"))) / rps
 
     def parse(self, action: ActionRequest, stdout: str) -> ActionResult:
         assets: list[Asset] = []
@@ -38,7 +58,7 @@ class NmapReconAdapter(ToolAdapter):
                     Asset(
                         kind="service",
                         identifier=f"{host}:{port}",
-                        attributes={"proto": proto, "service": svc, "banner": extra.strip()},
+                        attributes={"proto": proto, "service": svc, "banner": mask_text(extra.strip())},
                     )
                 )
         return ActionResult(

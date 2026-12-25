@@ -171,6 +171,16 @@
   (async () => {
     const ok = await bootstrap();
     if (!ok) return;
+    if (!can("viewer")) {        // pengawas atau tanpa peran: jangan minta data konsol
+      const main = $("main");
+      main.textContent = "";
+      const box = el("div", "empty", "Peran Anda tidak memiliki akses ke Konsol Operator. ");
+      const a = el("a", null, "Buka Portal Pengawas"); a.href = "regulator";
+      if (can("regulator")) box.append(a);
+      main.append(box);
+      $("#foot").textContent = "";
+      return;
+    }
     const stop = $("#stopBtn");
     stop.hidden = !can("admin");
     stop.addEventListener("click", stopRun);

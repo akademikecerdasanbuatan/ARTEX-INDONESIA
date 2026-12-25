@@ -7,7 +7,8 @@ Pages (static shells, no auth; their data comes from /api/* below):
   GET  /regulator, /pengawas  -> supervisor portal (OJK / BI / BSSN)
   GET  /assets/<path>         -> css/js/fonts/images (confined to static/assets)
 
-Routes (all /api/* require an authenticated identity when auth is enabled):
+Routes (all /api/* require an authenticated identity when auth is enabled;
+minimum role viewer unless noted, [R] = open to the regulator role as well):
   GET  /api/me                -> who am I / is auth required (no hard auth)
   GET  /api/state             -> engagement meta, armed, counts, audit status
   GET  /api/graph             -> asset nodes + edges + exploration attempts
@@ -15,19 +16,21 @@ Routes (all /api/* require an authenticated identity when auth is enabled):
   GET  /api/audit?limit=N     -> recent audit events
   GET  /api/findings          -> findings (confirmed vs hypothesis)
   GET  /api/telemetry?limit=N -> recent purple-team events
-  GET  /api/compliance        -> pre-engagement checklist evaluated on the RoE
-  GET  /api/report            -> report (markdown) for OJK submission
-  GET  /api/audit/export      -> the raw hash-chained audit.jsonl (download)
-  POST /api/tools/verify-audit-> verify an uploaded audit.jsonl (body = JSONL)
+  GET  /api/compliance        -> pre-engagement checklist evaluated on the RoE [R]
+  GET  /api/report            -> report (markdown) for OJK submission [R]
+  GET  /api/audit/export      -> the raw hash-chained audit.jsonl (download) [R]
+  POST /api/tools/verify-audit-> verify an uploaded audit.jsonl (body = JSONL) [R]
   POST /api/login             -> builtin login -> session cookie
   POST /api/logout            -> clear session
   POST /api/approvals/decide  -> {approval_id, granted, note}   [role: approver]
   POST /api/control/stop      -> engage the kill switch          [role: admin]
 
 Every response carries defensive headers (strict CSP with no inline script,
-nosniff, frame-ancestors none, no-referrer). Request bodies are size-capped.
+nosniff, frame-ancestors none, no-referrer). Request bodies are size-capped,
+and connections are limited in number and in time. Logins and every report or
+audit download are written to access.jsonl (access_log.py).
 
-RBAC: viewer < approver < admin. The approver recorded in the audit chain is
+RBAC: regulator < viewer < approver < admin. The approver recorded in the audit chain is
 the AUTHENTICATED identity, not a client-supplied name. With no Authenticator
 the console runs single-user as a local admin. That mode trusts whoever can
 reach the port, so it binds to loopback only and refuses requests that another
@@ -38,6 +41,10 @@ from __future__ import annotations
 import ipaddress
 import json
 import re
+import socket
+import sys
+import threading
+import time
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -48,8 +55,9 @@ from ..audit import AuditLog, summarize_lines, verify_lines
 from ..models import AuditEvent
 from ..report import build_markdown
 from ..orchestrator import Orchestrator
+from .access_log import AccessLog
 from .auth import Authenticator, Identity
-from .gate import WebApprovalGate
+from .gate import AlreadyDecided, WebApprovalGate
 
 STATIC = Path(__file__).parent / "static"
 ASSETS = STATIC / "assets"
@@ -85,6 +93,11 @@ SECURITY_HEADERS = {
 
 MAX_JSON_BODY = 64 * 1024              # login / decide payloads are tiny
 MAX_AUDIT_UPLOAD = 20 * 1024 * 1024    # an exported audit.jsonl
+MAX_ROWS = 1000                        # ?limit= on audit and telemetry
+
+IDLE_TIMEOUT = 10.0          # seconds a connection may stay silent
+CONNECTION_DEADLINE = 60.0   # seconds a connection may last in total
+MAX_CONNECTIONS = 128
 
 
 # Host values a browser can only send when the address bar really names this
@@ -106,6 +119,7 @@ class ConsoleState:
         self.orch = orch
         self.gate = gate
         self.auth = auth
+        self.access = AccessLog(orch.workdir / "access.jsonl")
 
 
 def _read_audit(audit: AuditLog, limit: int) -> list[dict]:
@@ -116,12 +130,24 @@ def _read_audit(audit: AuditLog, limit: int) -> list[dict]:
 def _read_jsonl(path: Path, limit: int) -> list[dict]:
     if not path.exists():
         return []
-    lines = [l for l in path.read_text().splitlines() if l.strip()]
+    lines = [l for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
     return [json.loads(l) for l in lines[-limit:]]
+
+
+class BadRequest(Exception):
+    """Answered as 400 with this message."""
+
+
+def _limit(qs: dict) -> int:
+    raw = qs.get("limit", ["100"])[0]
+    if not re.fullmatch(r"[0-9]{1,6}", raw) or not 1 <= int(raw) <= MAX_ROWS:
+        raise BadRequest(f"limit harus angka 1 sampai {MAX_ROWS}")
+    return int(raw)
 
 
 class ConsoleHandler(BaseHTTPRequestHandler):
     server_version = "ARTEX-INDONESIA/0.6"
+    timeout = IDLE_TIMEOUT       # socket timeout, applied by StreamRequestHandler
 
     def version_string(self) -> str:     # no Python version disclosure
         return self.server_version
@@ -134,7 +160,38 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             self.send_header(k, v)
         super().end_headers()
 
+    _answering = False
+
+    def send_response(self, *args, **kwargs) -> None:
+        self._answering = True
+        super().send_response(*args, **kwargs)
+
+    # --- entry points --------------------------------------------------
+    def do_GET(self) -> None:
+        self._guarded(self._get)
+
+    def do_POST(self) -> None:
+        self._guarded(self._post)
+
+    def _guarded(self, handle) -> None:
+        """Turn any failure into an answer instead of a dropped connection."""
+        try:
+            handle()
+        except BadRequest as exc:
+            self._json({"error": str(exc)}, 400)
+        except (ConnectionError, TimeoutError):
+            raise                                # the client is gone or stalled
+        except Exception as exc:
+            if self._answering:
+                raise                            # too late for a clean answer
+            print(f"[console] {self.command} {urlparse(self.path).path}: "
+                  f"{type(exc).__name__}: {exc}", file=sys.stderr)
+            self._json({"error": "galat di server; lihat log server"}, 500)
+
     # --- helpers -------------------------------------------------------
+    def _log_access(self, event: str, user: str, **extra) -> None:
+        self._state().access.record(event, user=user, address=self.client_address[0], **extra)
+
     def _json(self, obj, code: int = 200, extra_headers: dict | None = None) -> None:
         body = json.dumps(obj, default=str).encode()
         self.send_response(code)
@@ -183,7 +240,7 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             self._json({"error": "autentikasi diperlukan"}, 401)
             return None
         if not ident.can(role):
-            self._json({"error": f"perlu peran '{role}' (Anda: '{ident.role}')"}, 403)
+            self._json({"error": f"perlu peran '{role}' (Anda: '{ident.role or 'tanpa peran'}')"}, 403)
             return None
         return ident
 
@@ -211,9 +268,11 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             return None
         try:
             obj = json.loads(raw or b"{}")
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            return {}
-        return obj if isinstance(obj, dict) else {}
+        except (ValueError, RecursionError):     # also bad UTF-8 and huge integers
+            raise BadRequest("body bukan JSON yang valid") from None
+        if not isinstance(obj, dict):
+            raise BadRequest("body harus berupa objek JSON")
+        return obj
 
     def _download(self, body: bytes, ctype: str, filename: str) -> None:
         self.send_response(200)
@@ -225,7 +284,7 @@ class ConsoleHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     # --- GET -----------------------------------------------------------
-    def do_GET(self) -> None:
+    def _get(self) -> None:
         if self._foreign_request():
             return
         parsed = urlparse(self.path)
@@ -249,6 +308,41 @@ class ConsoleHandler(BaseHTTPRequestHandler):
                 "role": ident.role if ident else None,
                 "auth_mode": (st.auth.mode if st.auth else "none"),
             })
+            return
+
+        # the supervisor portal's data: the regulator role reaches only this
+        ident = self._require("regulator")
+        if not ident:
+            return
+
+        if route == "/api/compliance":
+            ok, msg = orch.audit.verify()
+            checks = compliance.evaluate(orch.roe, sandbox_enabled=orch.sandbox is not None,
+                                         audit_ok=ok, audit_msg=msg, roe_signed=orch.roe_signed,
+                                         audit_protection=orch.audit.protection())
+            out = compliance.summary(checks)
+            out["engagement_id"] = orch.roe.engagement_id
+            out["client"] = orch.roe.client_name
+            out["armed"] = orch.armed
+            out["roe_signature"] = orch.roe.signature()
+            self._json(out)
+            return
+
+        if route == "/api/report":
+            md = build_markdown(orch.roe, orch.evidence, orch.audit)
+            self._log_access("report", ident.username, role=ident.role)
+            if qs.get("download", ["0"])[0] == "1":
+                self._download(md.encode(), "text/markdown; charset=utf-8",
+                               f"laporan-{_safe_name(orch.roe.engagement_id)}.md")
+            else:
+                self._json({"engagement_id": orch.roe.engagement_id, "markdown": md})
+            return
+
+        if route == "/api/audit/export":
+            body = orch.audit.path.read_bytes() if orch.audit.path.exists() else b""
+            self._log_access("audit_export", ident.username, role=ident.role)
+            self._download(body, "application/x-ndjson",
+                           f"audit-{_safe_name(orch.roe.engagement_id)}.jsonl")
             return
 
         # everything below needs at least viewer
@@ -279,11 +373,11 @@ class ConsoleHandler(BaseHTTPRequestHandler):
 
         if route == "/api/graph":
             nodes, edges = [], []
-            for a in orch.graph.assets.values():
+            for a in list(orch.graph.assets.values()):
                 nodes.append({"id": a.asset_id, "kind": a.kind, "label": a.identifier, "attrs": a.attributes})
                 if a.kind == "service":
                     host = a.identifier.split(":")[0]
-                    for h in orch.graph.assets.values():
+                    for h in list(orch.graph.assets.values()):
                         if h.kind == "host" and h.identifier == host:
                             edges.append({"src": h.asset_id, "dst": a.asset_id})
             self._json({"nodes": nodes, "edges": edges, "attempts": [asdict(x) for x in orch.graph.attempts]})
@@ -298,57 +392,29 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             return
 
         if route == "/api/audit":
-            self._json(_read_audit(orch.audit, int(qs.get("limit", ["100"])[0])))
+            self._json(_read_audit(orch.audit, _limit(qs)))
             return
 
         if route == "/api/findings":
             self._json([dict(asdict(f), status=f.status.value, confidence=f.confidence.value)
-                        for f in orch.evidence.findings.values()])
+                        for f in orch.evidence.all()])
             return
 
         if route == "/api/telemetry":
-            self._json(_read_jsonl(orch.workdir / "purple_feed.jsonl", int(qs.get("limit", ["100"])[0])))
-            return
-
-        if route == "/api/compliance":
-            ok, msg = orch.audit.verify()
-            checks = compliance.evaluate(orch.roe, sandbox_enabled=orch.sandbox is not None,
-                                         audit_ok=ok, audit_msg=msg, roe_signed=orch.roe_signed,
-                                         audit_protection=orch.audit.protection())
-            out = compliance.summary(checks)
-            out["engagement_id"] = orch.roe.engagement_id
-            out["client"] = orch.roe.client_name
-            out["armed"] = orch.armed
-            out["roe_signature"] = orch.roe.signature()
-            self._json(out)
-            return
-
-        if route == "/api/report":
-            md = build_markdown(orch.roe, orch.evidence, orch.audit)
-            if qs.get("download", ["0"])[0] == "1":
-                self._download(md.encode(), "text/markdown; charset=utf-8",
-                               f"laporan-{_safe_name(orch.roe.engagement_id)}.md")
-            else:
-                self._json({"engagement_id": orch.roe.engagement_id, "markdown": md})
-            return
-
-        if route == "/api/audit/export":
-            body = orch.audit.path.read_bytes() if orch.audit.path.exists() else b""
-            self._download(body, "application/x-ndjson",
-                           f"audit-{_safe_name(orch.roe.engagement_id)}.jsonl")
+            self._json(_read_jsonl(orch.workdir / "purple_feed.jsonl", _limit(qs)))
             return
 
         self.send_error(404, "not found")
 
     # --- POST ----------------------------------------------------------
-    def do_POST(self) -> None:
+    def _post(self) -> None:
         if self._foreign_request():
             return
         route = urlparse(self.path).path
         st = self._state()
 
         if route == "/api/tools/verify-audit":
-            if not self._require("viewer"):
+            if not self._require("regulator"):
                 return
             raw = self._raw_body(MAX_AUDIT_UPLOAD)
             if raw is None:
@@ -387,19 +453,41 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             if auth is None or auth.mode != "builtin":
                 self._json({"error": "login builtin tidak aktif"}, 400)
                 return
-            token = auth.login(str(body.get("username", "")), str(body.get("password", "")))
+            username, password = body.get("username"), body.get("password")
+            if not isinstance(username, str) or not isinstance(password, str):
+                raise BadRequest("username dan password harus berupa teks")
+            address = self.client_address[0]
+            # Unknown names are not logged: people type passwords there.
+            shown = username if username in auth.users else "(tidak dikenal)"
+            attempt, wait, first = auth.throttle.begin(username, address)
+            if wait:
+                if first:                        # not each one: that would fill the disk
+                    self._log_access("login_blocked", shown)
+                self._json({"error": f"terlalu banyak percobaan; coba lagi dalam {wait} detik"}, 429,
+                           {"Retry-After": str(wait)})
+                return
+            token = auth.login(username, password)
             if not token:
+                self._log_access("login_failed", shown)
                 self._json({"error": "kredensial salah"}, 401)
                 return
+            auth.throttle.succeeded(username, address, attempt)
+            self._log_access("login", username)
             st.orch.audit.record(AuditEvent(
                 engagement_id=st.orch.roe.engagement_id, kind="auth",
-                actor=str(body.get("username", "")), payload={"event": "login"}))
-            self._json({"ok": True}, extra_headers={"Set-Cookie": auth.make_cookie(token)})
+                actor=username, payload={"event": "login"}))
+            # nginx sets this header; a client that forges it only affects its own cookie.
+            https = self.headers.get("X-Forwarded-Proto", "").lower() == "https"
+            self._json({"ok": True}, extra_headers={"Set-Cookie": auth.make_cookie(token, secure=https)})
             return
 
         if route == "/api/logout":
-            auth = st.auth
-            hdr = {"Set-Cookie": auth.clear_cookie()} if auth else {}
+            hdr = {}
+            if st.auth:
+                user = st.auth.logout(self.headers)
+                if user:
+                    self._log_access("logout", user)
+                hdr = {"Set-Cookie": st.auth.clear_cookie()}
             self._json({"ok": True}, extra_headers=hdr)
             return
 
@@ -407,15 +495,20 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             ident = self._require("approver")
             if not ident:
                 return
+            approval_id, granted, note = body.get("approval_id"), body.get("granted"), body.get("note", "")
+            # No conversion: bool("false") is True and would approve.
+            if not isinstance(granted, bool):
+                raise BadRequest("granted harus true atau false (boolean JSON, bukan teks)")
+            if not isinstance(approval_id, str) or not isinstance(note, str):
+                raise BadRequest("approval_id dan note harus berupa teks")
+            if granted and st.orch.kill.engaged():
+                self._json({"error": "STOP aktif; aksi tidak dapat disetujui"}, 409)
+                return
             try:
-                ar = st.gate.decide(
-                    approval_id=body["approval_id"],
-                    approver=ident.username,            # authenticated identity, not free text
-                    granted=bool(body.get("granted", False)),
-                    note=str(body.get("note", "")),
-                )
-            except (KeyError, ValueError) as exc:
-                self._json({"error": str(exc)}, 400)
+                # the authenticated identity, not free text
+                ar = st.gate.decide(approval_id, approver=ident.username, granted=granted, note=note)
+            except (KeyError, AlreadyDecided) as exc:
+                self._json({"error": exc.args[0]}, 409)
                 return
             self._json({"ok": True, "granted": ar.granted, "approver": ar.approver})
             return
@@ -475,9 +568,53 @@ class ConsoleServer(ThreadingHTTPServer):
     def __init__(self, state: ConsoleState, host: str = "127.0.0.1", port: int = 8787):
         if state.auth is None and not is_loopback(host):
             raise ValueError(f"tanpa auth, konsol hanya boleh bind ke loopback (bukan '{host}')")
+        self._slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
+        self._open: dict[socket.socket, float] = {}
+        self._open_lock = threading.Lock()
         super().__init__((host, port), ConsoleHandler)
         self.state = state
         self.host, self.port = host, port
+
+    # Each connection holds a thread, so both their number and their lifetime
+    # are bounded. IDLE_TIMEOUT alone does not stop a client that sends one
+    # byte at a time; service_actions (about twice a second) does.
+    def process_request(self, request, client_address) -> None:
+        if not self._slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        with self._open_lock:
+            self._open[request] = time.monotonic()
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._release(request)
+            raise
+
+    def process_request_thread(self, request, client_address) -> None:
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._release(request)
+
+    def _release(self, request) -> None:
+        with self._open_lock:
+            if self._open.pop(request, None) is None:
+                return
+        self._slots.release()
+
+    def service_actions(self) -> None:
+        now = time.monotonic()
+        with self._open_lock:
+            late = [r for r, since in self._open.items() if now - since > CONNECTION_DEADLINE]
+        for request in late:
+            try:
+                request.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass                             # already closed by its thread
+
+    def handle_error(self, request, client_address) -> None:
+        if not isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
+            super().handle_error(request, client_address)
 
 
 def serve(orch: Orchestrator, gate: WebApprovalGate, host: str = "127.0.0.1",

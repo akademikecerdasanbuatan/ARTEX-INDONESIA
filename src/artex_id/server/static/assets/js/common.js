@@ -14,7 +14,7 @@
     if (text != null) e.textContent = text;
     return e;
   };
-  const rank = { viewer: 1, approver: 2, admin: 3 };
+  const rank = { regulator: 1, viewer: 2, approver: 3, admin: 4 };
   const ME = { authenticated: false, role: null, username: null, auth_mode: "none" };
 
   function showLogin() {
@@ -29,6 +29,7 @@
   async function jget(u) {
     const r = await fetch(u, { credentials: "same-origin" });
     if (r.status === 401) { showLogin(); throw new Error("autentikasi diperlukan"); }
+    if (!r.ok) throw new Error("HTTP " + r.status);
     return r.json();
   }
   async function jpost(u, body, raw) {
@@ -59,7 +60,7 @@
     if (ME.auth_mode !== "none" && !ME.authenticated) { showLogin(); return false; }
     if (ME.auth_mode !== "none") {
       const who = $("#who");
-      if (who) { who.hidden = false; who.textContent = ME.username + " · " + ME.role; }
+      if (who) { who.hidden = false; who.textContent = ME.username + " · " + (ME.role || "tanpa peran"); }
       if (out) out.hidden = ME.auth_mode !== "builtin";
     }
     return true;

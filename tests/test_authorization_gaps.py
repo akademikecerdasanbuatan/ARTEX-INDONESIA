@@ -19,13 +19,13 @@ class StubAdapter(ToolAdapter):
     def __init__(self, name, tier):
         self.name, self.tier, self.ran = name, tier, []
 
-    def plan_command(self, action):
+    def plan_command(self, action, rps):
         return ["<stub>", action.target]
 
     def parse(self, action, stdout):
         return ActionResult(action_id=action.action_id, ok=True)
 
-    def run(self, action, dry_run=True, rps=5.0):
+    def run(self, action, dry_run=True, rps=5.0, should_stop=None):
         self.ran.append(action.target)
         return ActionResult(action_id=action.action_id, ok=True, dry_run=dry_run)
 

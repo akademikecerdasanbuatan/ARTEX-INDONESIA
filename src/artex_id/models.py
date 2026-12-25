@@ -185,6 +185,7 @@ class ActionResult:
     summary: str = ""
     raw_output: str = ""         # captured tool output / traffic ref
     produced_assets: list[Asset] = field(default_factory=list)
+    produced_findings: list["Finding"] = field(default_factory=list)
     started_at: str = field(default_factory=_now)
     finished_at: str = field(default_factory=_now)
     dry_run: bool = True

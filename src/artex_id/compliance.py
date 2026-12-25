@@ -17,6 +17,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 
 from .models import RiskTier, RulesOfEngagement, parse_ts
+from .workers.base import valid_rate
 
 PASS, WARN, FAIL = "pass", "warn", "fail"
 
@@ -118,7 +119,8 @@ def evaluate(roe: RulesOfEngagement, *, sandbox_enabled: bool, audit_ok: bool,
     # 9. rate limit
     out.append(Check(
         "rate_limit", "Rate-limit permintaan",
-        PASS if 0 < roe.max_requests_per_second <= 10 else WARN,
+        FAIL if not valid_rate(roe.max_requests_per_second)
+        else PASS if roe.max_requests_per_second <= 10 else WARN,
         f"{roe.max_requests_per_second:g} permintaan/detik",
         "Ketersediaan layanan (pasar modal, pembayaran)"))
 

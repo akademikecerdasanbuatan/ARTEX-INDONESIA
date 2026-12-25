@@ -88,6 +88,9 @@ server {
     proxy_set_header X-Real-IP          $remote_addr;
     proxy_set_header X-Forwarded-For    $remote_addr;
     proxy_set_header X-Forwarded-Proto  $scheme;
+    # Hanya bila shared_secret_env dipakai di console_sso.yaml. Isi berkasnya:
+    #   proxy_set_header X-Artex-Proxy-Secret "<rahasia yang sama>";
+    # include /etc/nginx/artex-proxy-secret.conf;      # root:root, mode 0600
 
     location / {
         proxy_pass http://artex_console;
