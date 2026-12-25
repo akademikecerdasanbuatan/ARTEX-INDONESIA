@@ -20,6 +20,7 @@ import math
 
 from ..models import ActionRequest, ActionResult, Confidence, Finding, FindingStatus, RiskTier
 from ..pii import mask_obj, mask_text
+from ..target import parse_target
 from .base import MAX_OUTPUT, ToolAdapter
 
 SEVERITIES = ("info", "low", "medium", "high", "critical")
@@ -31,17 +32,18 @@ class NucleiWebAdapter(ToolAdapter):
     requires_binary = "nuclei"
 
     def plan_command(self, action: ActionRequest, rps: float) -> list[str]:
-        url = action.target
+        url = str(parse_target(action.target))
         severity = action.params.get("severity", "low,medium,high,critical")
         # -duc: no update check, which contacts a server outside the RoE at
         # every start; install the templates beforehand.
         # -ni: no interactsh (no external callbacks). -etags excludes
-        # intrusive categories. -jsonl for machine-readable findings.
+        # intrusive categories. -dr: a redirect may lead to a host that was
+        # never scope-checked, so none is followed. -jsonl for machine-readable findings.
         # -rl takes whole requests per -rld; below 1/s the period grows.
         count, period = (math.floor(rps), 1) if rps >= 1 else (1, math.ceil(1 / rps))
         return [
             "nuclei", "-u", url, "-jsonl", "-silent",
-            "-ni", "-duc",
+            "-ni", "-dr", "-duc",
             "-etags", "intrusive,dos,fuzz,brute-force",
             "-severity", severity,
             "-rl", str(count), "-rld", f"{period}s",

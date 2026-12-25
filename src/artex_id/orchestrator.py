@@ -39,6 +39,7 @@ from .models import (
 )
 from .planner import Planner, RuleBasedPlanner
 from .policy import PolicyDecision, PolicyEngine
+from .scope import ScopeError
 from .roe_auth import ArmingError, RoeSignature, verify_roe
 from .workers import REGISTRY
 from .workers.base import valid_rate
@@ -237,7 +238,18 @@ class Orchestrator:
                 dry_run=not self.armed))
 
         # Defensive re-assert of scope right before execution.
-        self.policy.scope.assert_in_scope(action.target)
+        try:
+            self.policy.scope.assert_in_scope(action.target)
+            if self.armed:
+                self.policy.scope.assert_resolved_not_denied(action.target)
+        except ScopeError as exc:
+            self.audit.record(AuditEvent(
+                engagement_id=self.roe.engagement_id, kind="decision", actor="scope",
+                payload={"action_id": action.action_id, "tool": action.tool,
+                         "target": action.target, "tier": action.tier.name,
+                         "decision": "deny", "reason": f"before execution: {exc}"}))
+            self.graph.record_attempt(Attempt(action.action_id, action.tool, action.target, False, f"denied before execution: {exc}"))
+            return
 
         rps, window_open = self.roe.max_requests_per_second, self.policy.window_open()
 

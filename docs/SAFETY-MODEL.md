@@ -7,7 +7,15 @@ disiplin operasional di bawah ini.
 ## 1. Garis merah (tidak pernah dilanggar)
 - **Tanpa otorisasi tertulis, tidak ada run.** RoE tanpa `authorization_ref`
   yang sah = tidak dijalankan.
-- **Default-deny scope.** Target ambigu ditolak.
+- **Default-deny scope.** Target ambigu ditolak. Pemeriksaan scope, twin, dan
+  alat membaca target lewat satu parser (`target.py`), sehingga host yang
+  disetujui sama dengan host yang dihubungi alat. Batasnya:
+  - Aturan `url_prefix` membatasi target yang diberikan ke alat, bukan setiap
+    permintaan di dalamnya. Templat nuclei dapat meminta jalur lain di host yang
+    sama. Untuk melindungi suatu jalur, larang seluruh host-nya.
+  - Pada mode armed, nama host yang mengarah ke alamat terlarang ditolak. Alat
+    mencari alamatnya lagi sendiri, jadi DNS yang berubah di antaranya tidak
+    tertangkap. Batasi juga lewat firewall jaringan.
 - **EXPLOIT/DESTRUCTIVE tidak pernah auto.** Pembuktian dampak = manusia,
   out-of-band, dalam window, dengan tim insiden klien siaga.
 - **Produksi settlement/core = deny-list.** Tidak disentuh.
