@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 
 from ..models import ActionRequest, ActionResult, Asset, RiskTier
+from ..target import parse_target
 from .base import ToolAdapter
 
 
@@ -20,16 +21,17 @@ class NmapReconAdapter(ToolAdapter):
     requires_binary = "nmap"
 
     def plan_command(self, action: ActionRequest) -> list[str]:
-        host = action.target.split("://")[-1].split("/")[0]
+        target = parse_target(action.target)
         ports = str(action.params.get("ports", "1-1024"))
         # -sV light version detection, -T3 polite timing, -Pn skip host
         # discovery ping (some FSI hosts block ICMP). Explicitly NO -A,
         # NO --script that could be intrusive.
-        return ["nmap", "-sV", "--version-light", "-T3", "-p", ports, host]
+        ipv6 = ["-6"] if target.ip and target.ip.version == 6 else []
+        return ["nmap", *ipv6, "-sV", "--version-light", "-T3", "-p", ports, target.host]
 
     def parse(self, action: ActionRequest, stdout: str) -> ActionResult:
         assets: list[Asset] = []
-        host = action.target
+        host = parse_target(action.target).netloc_host
         for line in stdout.splitlines():
             m = re.match(r"^(\d+)/(tcp|udp)\s+open\s+(\S+)(.*)$", line.strip())
             if m:

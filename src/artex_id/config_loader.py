@@ -15,6 +15,7 @@ from typing import Any
 import yaml
 
 from .models import RiskTier, RulesOfEngagement, ScopeRule
+from .scope import check_rule
 from .sandbox import HostMap, NetMap, Sandbox, SandboxConfig
 
 
@@ -43,12 +44,17 @@ def _scope_rule(raw: dict[str, Any], i: int) -> ScopeRule:
         raise ConfigError(f"scope_rules[{i}].kind '{kind}' tidak dikenal (cidr|host|domain|url_prefix)")
     if not pattern:
         raise ConfigError(f"scope_rules[{i}].pattern kosong")
-    return ScopeRule(
+    rule = ScopeRule(
         kind=str(kind),
         pattern=str(pattern),
         allow=bool(raw.get("allow", True)),
         note=str(raw.get("note", "")),
     )
+    try:
+        check_rule(rule)
+    except ValueError as exc:
+        raise ConfigError(f"scope_rules[{i}].pattern '{pattern}' tidak sah untuk {kind}: {exc}") from exc
+    return rule
 
 
 def load_roe(path: str | Path) -> RulesOfEngagement:
