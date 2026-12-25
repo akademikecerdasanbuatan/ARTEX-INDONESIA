@@ -52,7 +52,19 @@ class PolicyEngine:
         self.scope = ScopeGuard(roe)
         self.sandbox = sandbox
 
-    def _window_ok(self) -> bool:
+    def authorized_now(self) -> bool:
+        start, end = parse_ts(self.roe.valid_from), parse_ts(self.roe.valid_until)
+        return bool(start and end and start <= datetime.now(timezone.utc) <= end)
+
+    def may_run_now(self, action: ActionRequest, window_was_open: bool) -> bool:
+        """For an action already allowed or approved: may it (still) run? A
+        human who approves outside the window accepts that; one who approved
+        inside it did not agree to run after it closes."""
+        if not self.authorized_now():
+            return False
+        return action.tier < RiskTier.ACTIVE_LOW or not window_was_open or self.window_open()
+
+    def window_open(self) -> bool:
         if not self.roe.allowed_windows:
             return True  # lab / no window restriction
         # Each window is "HH:MM-HH:MM" UTC. Minimal implementation.
@@ -80,8 +92,7 @@ class PolicyEngine:
         tier = self.effective_tier(action)
 
         # 1. Validity window of the whole engagement.
-        start, end = parse_ts(self.roe.valid_from), parse_ts(self.roe.valid_until)
-        if not start or not end or not (start <= datetime.now(timezone.utc) <= end):
+        if not self.authorized_now():
             return PolicyDecision(Decision.DENY, "engagement authorization expired/not yet valid", tier)
 
         # 2. Scope (default-deny).
@@ -121,7 +132,7 @@ class PolicyEngine:
             return PolicyDecision(Decision.REQUIRE_APPROVAL, "proposal derives from a tainted observation; human review required", tier)
 
         # 6. Testing window.
-        if tier >= RiskTier.ACTIVE_LOW and not self._window_ok():
+        if tier >= RiskTier.ACTIVE_LOW and not self.window_open():
             return PolicyDecision(Decision.REQUIRE_APPROVAL, "outside allowed testing window", tier)
 
         # 7. EXPLOIT and above always need a human, whatever max_auto_tier says.

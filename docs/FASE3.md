@@ -54,11 +54,12 @@ Backend lain: subclass `GuardedLLMPlanner` dan implementasikan `_complete(system
 Paket `artex_id.server.auth`.
 
 ### Peran
-`viewer < approver < admin`. Gate per-route:
+`regulator < viewer < approver < admin`. Gate per-route:
 
 | Route | Peran minimum |
 |---|---|
 | GET /api/* (state, graph, approvals, audit, findings, telemetry) | viewer |
+| GET /api/compliance, /api/report, /api/audit/export; POST /api/tools/verify-audit | regulator |
 | POST /api/approvals/decide | **approver** |
 | POST /api/control/stop | **admin** |
 
@@ -67,19 +68,17 @@ chain diambil dari sesi login / SSO, **bukan** teks bebas dari klien —
 sehingga setiap approval selalu terikat ke operator SOC yang nyata.
 
 ### Dua mode
-- **builtin** — username/password (PBKDF2-SHA256, 200k iterasi), cookie sesi
-  ber-HMAC (`HttpOnly; SameSite=Strict`), secret dari env
-  `ARTEX_CONSOLE_SECRET`. Buat hash:
-  `python -m artex_id.server.auth hash 'Passw0rd'`.
+- **builtin** — username/password (PBKDF2-SHA256, 600k iterasi), sesi
+  disimpan di server, cookie `HttpOnly; SameSite=Strict`. Buat hash:
+  `python -m artex_id.server.auth hash` (sandi ditanyakan).
 - **proxy_header** — untuk SSO SOC nyata: reverse proxy (oauth2-proxy + OIDC)
   mengautentikasi, lalu meneruskan `X-Forwarded-User` / `X-Forwarded-Groups`;
   konsol memetakan grup → peran. Lihat `docs/PEMASANGAN-WEB.md`.
 
 ### Menjalankan dengan auth
 ```bash
-export ARTEX_CONSOLE_SECRET=$(python3 -c "import secrets;print(secrets.token_hex(32))")
-python3 examples/run_console.py --auth config/console_users.example.yaml
-# login demo: viewer1/viewer123, lead1/lead123, admin1/admin123  (GANTI untuk produksi)
+python3 examples/run_console.py --auth config/console_users.example.yaml --demo-accounts
+# sandi acak sekali pakai tampil di terminal; untuk produksi isi password_hash
 ```
 
 ### Pengerasan (wajib untuk produksi)
@@ -87,8 +86,8 @@ python3 examples/run_console.py --auth config/console_users.example.yaml
   proxy TLS + SSO. Jangan ekspos port konsol langsung.
 - Di mode proxy_header, nginx **menghapus** header identitas dari klien lalu
   men-set dari hasil `auth_request` — jangan pernah percaya header klien.
-- Secret sesi & secret OIDC dari secret manager/env, bukan file.
-- Ganti semua kredensial demo; terapkan kebijakan password/MFA IdP SOC.
+- Secret OIDC dari secret manager/env, bukan file.
+- Terapkan kebijakan password/MFA IdP SOC.
 - Audit chain mencatat event `auth` (login) dan aktor pada setiap approval/stop.
 
 ### Hasil uji auth/RBAC (headless)

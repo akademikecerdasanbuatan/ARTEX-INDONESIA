@@ -18,7 +18,7 @@ class ManualFindingAdapter(ToolAdapter):
     tier = RiskTier.PASSIVE
     requires_binary = None
 
-    def plan_command(self, action: ActionRequest) -> list[str]:
+    def plan_command(self, action: ActionRequest, rps: float) -> list[str]:
         return ["<manual-entry>", action.target]
 
     def parse(self, action: ActionRequest, stdout: str) -> ActionResult:
@@ -28,6 +28,7 @@ class ManualFindingAdapter(ToolAdapter):
             summary=f"manual finding recorded for {action.target}",
         )
 
-    def run(self, action: ActionRequest, dry_run: bool = True, rps: float = 5.0) -> ActionResult:
+    def run(self, action: ActionRequest, dry_run: bool = True, rps: float = 5.0,
+            should_stop=lambda: "") -> ActionResult:
         # No network; "execution" is just acknowledging the human's entry.
         return self.parse(action, "")

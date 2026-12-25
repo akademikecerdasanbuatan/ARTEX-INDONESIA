@@ -15,11 +15,10 @@ oidc_groups_claim     = "groups"
 # provider_ca_files = ["/etc/ssl/artex/idp-ca.crt"]
 
 # --- Siapa yang boleh masuk ---------------------------------------------------
-# WAJIB. Konsol memberi peran viewer kepada SETIAP identitas yang lolos SSO,
-# termasuk yang grupnya tidak dikenal. Daftar ini yang mencegah pegawai lain
-# ikut melihat temuan dan jejak audit. Isinya harus sama dengan kunci
+# WAJIB. Lapis pertama: pegawai di luar grup ini tidak lolos SSO. Konsol juga
+# menolak identitas yang grupnya tidak ada di group_role_map. Isinya harus sama dengan kunci
 # group_role_map di /etc/artex/console_sso.yaml.
-allowed_groups = ["soc-admin", "soc-lead", "soc-analyst"]
+allowed_groups = ["soc-admin", "soc-lead", "soc-analyst", "soc-pengawas"]
 email_domains  = ["*"]          # pembatasan dilakukan lewat grup di atas
 
 # --- Sesi ---------------------------------------------------------------------

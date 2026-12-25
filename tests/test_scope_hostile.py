@@ -67,7 +67,7 @@ def test_malformed_target_is_refused_everywhere(make_roe, target):
     assert validate_proposals(roe, raw, ["recon_nmap"]).accepted == []
     for tool in ("recon_nmap", "web_nuclei"):
         with pytest.raises(TargetError):
-            REGISTRY[tool].plan_command(_action(target, tool))
+            REGISTRY[tool].plan_command(_action(target, tool), 5.0)
 
 
 @pytest.mark.parametrize("target", ["core.bank.example", "CORE.bank.example", "Core.Bank.Example:443",
@@ -92,9 +92,9 @@ def test_rule_pattern_ignores_letter_case(make_roe):
 ])
 def test_ordinary_targets_still_work(guard, target, nmap_host, nuclei_url):
     assert guard.is_in_scope(target)[0]
-    argv = REGISTRY["recon_nmap"].plan_command(_action(target))
+    argv = REGISTRY["recon_nmap"].plan_command(_action(target), 5.0)
     assert argv[-1] == nmap_host and ("-6" in argv) == (":" in nmap_host)
-    argv = REGISTRY["web_nuclei"].plan_command(_action(target))
+    argv = REGISTRY["web_nuclei"].plan_command(_action(target), 5.0)
     assert argv[argv.index("-u") + 1] == nuclei_url
 
 
@@ -110,8 +110,8 @@ def test_approved_host_is_the_host_the_tool_gets(guard):
         if not guard.is_in_scope(target)[0]:
             continue
         approved += 1
-        host = REGISTRY["recon_nmap"].plan_command(_action(target))[-1]
-        url = REGISTRY["web_nuclei"].plan_command(_action(target, "web_nuclei"))
+        host = REGISTRY["recon_nmap"].plan_command(_action(target), 5.0)[-1]
+        url = REGISTRY["web_nuclei"].plan_command(_action(target, "web_nuclei"), 5.0)
         url = url[url.index("-u") + 1]
         assert host not in ("core.bank.example", "10.10.0.254"), target
         assert host == "bank.example" or host.endswith(".bank.example") or ipaddress.ip_address(host) in net, target
@@ -243,7 +243,7 @@ def test_nmap_services_keep_a_clean_host(guard):
 
 
 def test_nuclei_does_not_follow_redirects_out_of_scope():
-    assert "-dr" in REGISTRY["web_nuclei"].plan_command(_action("http://10.10.0.5/"))
+    assert "-dr" in REGISTRY["web_nuclei"].plan_command(_action("http://10.10.0.5/"), 5.0)
 
 
 def test_resolved_check_accepts_plain_addresses(guard):

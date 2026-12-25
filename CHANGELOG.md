@@ -14,6 +14,41 @@ eksploitasi**.
 ---
 
 ## [Belum dirilis]
+### Security (sisa temuan tinjauan aplikasi web)
+- Approval: `granted` hanya menerima boolean JSON (teks `"false"` dulu dibaca
+  sebagai setuju), keputusan pertama tidak bisa ditimpa (409), dan tidak ada
+  persetujuan selama STOP aktif.
+- STOP, habisnya masa berlaku RoE, dan tutupnya jam uji menghentikan alat yang
+  sedang berjalan beserta proses anaknya. Persetujuan yang diberikan di dalam
+  jam uji tidak berlaku lagi setelah jam itu tutup.
+- Login: 5 kegagalan per akun dan 30 per alamat dalam 5 menit, lalu 429.
+  Kegagalan, logout, serta unduhan laporan dan audit dicatat di `access.jsonl`.
+- Sesi disimpan di server: logout, penghapusan akun, dan perubahan peran
+  langsung berlaku; batas diam 30 menit; cookie `Secure` di belakang HTTPS.
+  **Mengubah perilaku:** restart mengakhiri semua sesi, dan
+  `ARTEX_CONSOLE_SECRET` tidak dipakai lagi.
+- Akun contoh tidak lagi memuat sandi. **Mengubah perilaku:** akun tanpa hash
+  atau dengan hash contoh lama membuat server menolak menyala; untuk mencoba
+  secara lokal pakai `--demo-accounts` (sandi acak sekali pakai).
+- Peran baru `regulator`: hanya data Portal Pengawas. Identitas SSO tanpa grup
+  yang dipetakan tidak lagi menjadi viewer. Opsional: rahasia bersama antara
+  proxy dan konsol (`shared_secret_env`).
+- Hash sandi baru memakai 600.000 iterasi (hash lama tetap berlaku).
+  **Mengubah perilaku:** `python -m artex_id.server.auth hash` menanyakan
+  sandi dan menolak sandi sebagai argumen.
+- Server membatasi jumlah dan lama koneksi. Input rusak dijawab 400, bukan
+  koneksi yang terputus.
+- Teks temuan di laporan tidak bisa lagi menambah baris, tautan, atau HTML.
+
+### Added
+- `max_requests_per_second` dari RoE diteruskan ke nmap (`--max-rate`) dan
+  nuclei (`-rl`/`-rld`). Batas yang tidak valid menggagalkan checklist. nuclei
+  berjalan dengan `-duc`; pasang templatnya lebih dulu.
+- Hasil nuclei disimpan sebagai hipotesis dan dicatat di audit (`finding`).
+  Hasil yang sama pada run berikutnya tidak mengubah status dari manusia.
+- Data pribadi dan rahasia pada bukti disamarkan sebelum disimpan (`pii.py`).
+- Alat yang gagal atau melewati batas waktu dicatat gagal, bukan "0 temuan".
+
 ### Security
 - Pemeriksaan scope diperketat. Scope, twin, dan alat kini memakai satu parser
   target (`target.py`); target yang tidak berbentuk host, host:port, atau URL

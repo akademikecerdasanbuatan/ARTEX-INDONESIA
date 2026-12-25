@@ -38,10 +38,11 @@ from .models import (
     RulesOfEngagement,
 )
 from .planner import Planner, RuleBasedPlanner
-from .policy import PolicyEngine
+from .policy import PolicyDecision, PolicyEngine
 from .scope import ScopeError
 from .roe_auth import ArmingError, RoeSignature, verify_roe
 from .workers import REGISTRY
+from .workers.base import valid_rate
 
 
 class Orchestrator:
@@ -179,6 +180,7 @@ class Orchestrator:
             return
 
         if verdict.decision == Decision.REQUIRE_APPROVAL:
+            window_open = self.policy.window_open()
             appr = self.approval.request(action, verdict.reason)
             if appr.granted and not appr.approver.strip():
                 appr.granted = False
@@ -198,6 +200,8 @@ class Orchestrator:
             # The wait can be long. Do not run on conditions that lapsed.
             self._halt_if_unsafe()
             recheck = self.policy.evaluate(action)
+            if recheck.decision != Decision.DENY and not self.policy.may_run_now(action, window_open):
+                recheck = PolicyDecision(Decision.DENY, "testing window closed while waiting for approval", action.tier)
             if recheck.decision == Decision.DENY:
                 self.audit.record(AuditEvent(
                     engagement_id=self.roe.engagement_id, kind="decision", actor="policy",
@@ -247,12 +251,21 @@ class Orchestrator:
             self.graph.record_attempt(Attempt(action.action_id, action.tool, action.target, False, f"denied before execution: {exc}"))
             return
 
-        result = adapter.run(action, dry_run=not self.armed, rps=self.roe.max_requests_per_second)
+        rps, window_open = self.roe.max_requests_per_second, self.policy.window_open()
+
+        def should_stop() -> str:
+            if self.kill.engaged():
+                return "kill switch (STOP)"
+            if self.roe.signature() != self._roe_fingerprint:
+                return "RoE berubah"
+            return "" if self.policy.may_run_now(action, window_open) else "masa berlaku RoE atau jam uji habis"
+
+        result = adapter.run(action, dry_run=not self.armed, rps=rps, should_stop=should_stop)
 
         self.audit.record(AuditEvent(
             engagement_id=self.roe.engagement_id, kind="action", actor=f"worker:{action.tool}",
             payload={"action_id": action.action_id, "ok": result.ok, "dry_run": result.dry_run,
-                     "summary": result.summary, "command": adapter.plan_command(action)},
+                     "summary": result.summary, "command": adapter.plan_command(action, rps) if valid_rate(rps) else []},
         ))
         self.telemetry.emit(PurpleEvent(
             correlation_id=action.action_id, engagement_id=self.roe.engagement_id,
@@ -260,6 +273,13 @@ class Orchestrator:
             outcome="ok" if result.ok else "fail", actor=f"worker:{action.tool}",
             detail=result.summary, dry_run=result.dry_run))
 
+        for f in result.produced_findings:
+            stored, new = self.evidence.add_hypothesis(f)
+            self.audit.record(AuditEvent(
+                engagement_id=self.roe.engagement_id, kind="finding", actor=f"worker:{action.tool}",
+                payload={"action_id": action.action_id, "finding_id": stored.finding_id, "new": new,
+                         "title": stored.title, "asset": stored.asset_identifier,
+                         "severity": stored.severity, "status": stored.status.value}))
         for a in result.produced_assets:
             self.graph.add_asset(a)
         self.graph.record_attempt(Attempt(action.action_id, action.tool, action.target, result.ok, result.summary))

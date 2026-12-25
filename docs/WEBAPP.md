@@ -7,7 +7,7 @@ audiens, ditambah API JSON yang sudah ada sejak Fase 2/3.
 |---|---|---|---|
 | `/` | publik | tidak | Situs ARTEX-INDONESIA: posisi desain, simulator pipeline gate, kapabilitas, profil subsektor, pemetaan kepatuhan, kontak AKBI |
 | `/console` | LJK / SOC | viewer+ (aksi: approver/admin) | Konsol Operator: asset graph, antrean approval, feed purple-team, temuan, unduh laporan/audit, STOP |
-| `/regulator`, `/pengawas` | OJK / BI / BSSN, unit kepatuhan | viewer+ | Portal Pengawas: verifikasi `audit.jsonl`, checklist kepatuhan RoE, laporan |
+| `/regulator`, `/pengawas` | OJK / BI / BSSN, unit kepatuhan | regulator+ | Portal Pengawas: verifikasi `audit.jsonl`, checklist kepatuhan RoE, laporan |
 | `/assets/*` | — | tidak | CSS, JS, logo, font (dikurung di `static/assets/`) |
 
 Halaman adalah *shell* statis; datanya diambil dari `/api/*`, yang semuanya
@@ -19,15 +19,17 @@ butuh identitas terautentikasi bila auth aktif (`--auth`, atau SSO via
 ```bash
 pip install pyyaml
 python3 examples/run_console.py --profile perbankan                 # single-user lokal
-python3 examples/run_console.py --auth config/console_users.example.yaml  # RBAC
+python3 examples/run_console.py --auth config/console_users.example.yaml --demo-accounts  # RBAC, sandi acak di terminal
 ```
 
 Untuk dibuka dari komputer lain oleh banyak pengguna (nginx + TLS + SSO), ikuti
 [`PEMASANGAN-WEB.md`](PEMASANGAN-WEB.md).
 
-Untuk pengawas, buat akun peran **viewer** (`python -m artex_id.server.auth
-hash '<password>'`) — viewer dapat membaca dan memverifikasi, tetapi tidak
-dapat memutuskan approval maupun menekan STOP.
+Untuk pengawas, buat akun peran **regulator** (hash sandi:
+`python -m artex_id.server.auth hash`, sandinya ditanyakan). Peran ini hanya
+membuka checklist, laporan, unduhan audit, dan verifikasi. Graf aset, antrean
+approval, telemetri, dan daftar temuan mentah tidak terbuka; temuan tetap
+terlihat di laporan.
 
 ## Alur kerja pengawas
 
@@ -50,10 +52,10 @@ berkas tidak disimpan.
 
 | Metode & rute | Peran | Hasil |
 |---|---|---|
-| `GET /api/compliance` | viewer | `{overall, counts, checks[], roe_signature, …}` (`roe_signature` = sidik jari RoE) |
-| `GET /api/report` | viewer | `{engagement_id, markdown}`; `?download=1` → berkas `.md` |
-| `GET /api/audit/export` | viewer | `audit.jsonl` mentah (unduhan) |
-| `POST /api/tools/verify-audit` | viewer | body = JSONL (maks 20 MB); `?expected_hash=` opsional → `{ok, message, signature_checked, expected_hash_checked, events, engagements, actors, first_at, last_at, head_hash, kinds}` |
+| `GET /api/compliance` | regulator | `{overall, counts, checks[], roe_signature, …}` (`roe_signature` = sidik jari RoE) |
+| `GET /api/report` | regulator | `{engagement_id, markdown}`; `?download=1` → berkas `.md` |
+| `GET /api/audit/export` | regulator | `audit.jsonl` mentah (unduhan) |
+| `POST /api/tools/verify-audit` | regulator | body = JSONL (maks 20 MB); `?expected_hash=` opsional → `{ok, message, signature_checked, expected_hash_checked, events, engagements, actors, first_at, last_at, head_hash, kinds}` |
 
 ## Merek
 
@@ -79,6 +81,18 @@ terisolasi.
 - Data dari server (termasuk *rationale* planner LLM yang bisa memuat teks
   dari target) selalu dirender sebagai teks, tidak pernah sebagai HTML.
 - Cookie sesi `HttpOnly; SameSite=Strict` (sejak Fase 3) menutup CSRF.
+- Sesi disimpan di server: logout, penghapusan akun, dan restart mengakhirinya.
+  Batasnya 8 jam, atau 30 menit tanpa permintaan. Halaman konsol yang terbuka
+  terus meminta data, jadi dihitung aktif.
+- Login gagal dibatasi 5 per akun dan 30 per alamat dalam 5 menit. Akibatnya,
+  orang lain dapat menahan login suatu akun selama 5 menit; sesi yang sudah
+  terbuka tidak terganggu, dan STOP tetap bisa lewat berkas `STOP` di workdir.
+  Bila mode `builtin` dipasang di belakang proxy, semua pengguna berbagi satu
+  alamat; pakai SSO untuk banyak pengguna.
+- `access.jsonl` di workdir mencatat login, kegagalan, logout, serta siapa
+  membuka laporan dan mengunduh audit. Berkas ini tidak bertanda tangan; kirim
+  ke SIEM.
+- Paling banyak 128 koneksi bersamaan, 10 detik diam, 60 detik total.
 - Tanpa `--auth` tidak ada cookie yang bisa dijaga, jadi server memeriksa asal
   permintaan: `Host` harus loopback (`127.0.0.1`, `localhost`) dan setiap POST
   harus membawa `Origin` konsol itu sendiri; selain itu 403. Skrip lokal

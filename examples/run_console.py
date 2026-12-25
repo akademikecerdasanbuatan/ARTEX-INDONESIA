@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import getpass
 import os
+import secrets
 import sys
 import threading
 import time
@@ -51,7 +52,9 @@ from artex_id.models import ActionRequest, Asset, AuditEvent  # noqa: E402
 from artex_id.planner import RuleBasedPlanner  # noqa: E402
 from artex_id.profiles import list_profiles, profile_path  # noqa: E402
 from artex_id.roe_auth import load_signature  # noqa: E402
-from artex_id.server import Authenticator, WebApprovalGate, is_loopback, serve  # noqa: E402
+from artex_id.server import (  # noqa: E402
+    AuthConfigError, Authenticator, WebApprovalGate, hash_password, is_loopback, serve,
+)
 from artex_id.signing import SigningError, load_public_key  # noqa: E402
 
 # Written to STOP by Ctrl+C. Unlike an admin's STOP it does not outlive the run.
@@ -134,6 +137,18 @@ def audit_settings(args) -> tuple:
     return key, anchors
 
 
+def demo_accounts(auth_cfg: dict) -> list[str]:
+    """Give every account without a password a random one, for this run only.
+    Returns the lines to show the operator."""
+    shown = []
+    for u in auth_cfg.get("users") or []:
+        if not u.get("password_hash"):
+            password = secrets.token_urlsafe(9)
+            u["password_hash"] = hash_password(password)
+            shown.append(f"{u['username']} / {password}   ({u['role']})")
+    return shown
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default=str(Path(__file__).resolve().parents[1] / "config" / "demo.yaml"))
@@ -144,6 +159,8 @@ def main() -> None:
     ap.add_argument("--roe-pubkey", default=None, help="kunci publik penandatangan RoE (PEM); wajib untuk --armed")
     ap.add_argument("--open", action="store_true", help="buka browser otomatis")
     ap.add_argument("--auth", default=None, help="path YAML berisi blok 'auth:' untuk aktifkan login+RBAC")
+    ap.add_argument("--demo-accounts", action="store_true",
+                    help="beri akun tanpa sandi di berkas --auth sandi acak sekali pakai (hanya lokal, dry-run)")
     ap.add_argument("--planner", choices=["demo", "llm"], default="demo",
                     help="demo=RuleBased+satu ACTIVE_HIGH; llm=AnthropicPlanner (butuh ANTHROPIC_API_KEY + model)")
     ap.add_argument("--llm-model", default=None, help="model untuk --planner llm (atau env ARTEX_LLM_MODEL)")
@@ -162,16 +179,23 @@ def main() -> None:
     args = ap.parse_args()
     if not args.auth and not is_loopback(args.host):
         sys.exit(f"--host {args.host} membutuhkan --auth: tanpa login, siapa pun di jaringan menjadi admin.")
+    if args.demo_accounts and (not args.auth or args.armed or not is_loopback(args.host)):
+        sys.exit("--demo-accounts hanya untuk --auth di komputer sendiri, tanpa --armed.")
 
     cfg_path = str(profile_path(args.profile)) if args.profile else args.config
     roe = load_roe(cfg_path)
     sandbox = load_sandbox(cfg_path)
     siem_cfg = (yaml.safe_load(Path(cfg_path).read_text()) or {}).get("siem")
 
-    authenticator = None
+    authenticator, accounts = None, []
     if args.auth:
-        auth_cfg = (yaml.safe_load(Path(args.auth).read_text()) or {}).get("auth")
-        authenticator = Authenticator(auth_cfg)
+        auth_cfg = (yaml.safe_load(Path(args.auth).read_text(encoding="utf-8")) or {}).get("auth") or {}
+        if args.demo_accounts:
+            accounts = demo_accounts(auth_cfg)
+        try:
+            authenticator = Authenticator(auth_cfg)
+        except AuthConfigError as exc:
+            sys.exit(f"Login: {exc}")
 
     if args.planner == "llm":
         from artex_id.llm import AnthropicPlanner
@@ -242,6 +266,8 @@ def main() -> None:
         print("  STOP              ->  masih aktif dari run sebelumnya; cabut dengan --release-stop \"alasan\"")
     print(f"  tanda tangan RoE  ->  {orch.roe_signed[1]}")
     print(f"  auth              ->  {authenticator.mode if authenticator else 'none (local admin)'}")
+    for line in accounts:
+        print(f"    akun demo       ->  {line}")
     print(f"  planner           ->  {args.planner}")
     print(f"  profile           ->  {args.profile or '(demo.yaml)'}")
     print(f"  sandbox/twin      ->  {'ON (' + sandbox.cfg.provider + ')' if sandbox else 'off'}")

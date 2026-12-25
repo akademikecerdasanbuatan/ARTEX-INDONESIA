@@ -8,11 +8,16 @@
   const STATUS = { pass: "Lolos", warn: "Tinjau", fail: "Gagal" };
 
   /* ---------- markdown minimal & aman (escape dulu, baru format) ---------- */
+  // Laporan menulis teks dari target sebagai \X (escape Markdown). Karakter itu
+  // dan isi `kode` disisihkan dulu supaya tidak ikut diformat.
   function inline(s) {
-    return esc(s)
-      .replace(/`([^`]+)`/g, "<code>$1</code>")
+    const kept = [];
+    const keep = (html) => "\uE000" + (kept.push(html) - 1) + "\uE001";
+    return esc(s.replace(/[\uE000\uE001]/g, "").replace(/\\([!-/:-@[-`{-~])|`([^`]+)`/g,
+      (m, ch, code) => keep(ch ? esc(ch) : "<code>" + esc(code) + "</code>")))
       .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-      .replace(/(^|[^\w])_([^_]+)_(?=[^\w]|$)/g, "$1<em>$2</em>");
+      .replace(/(^|[^\w])_([^_]+)_(?=[^\w]|$)/g, "$1<em>$2</em>")
+      .replace(/\uE000(\d+)\uE001/g, (m, i) => kept[i]);
   }
   function renderMarkdown(md) {
     const out = [];

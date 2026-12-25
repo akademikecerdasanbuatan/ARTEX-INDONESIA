@@ -8,10 +8,15 @@ auth:
   proxy_header:
     user_header: X-Forwarded-User        # email dari SSO; tercatat sebagai approver
     groups_header: X-Forwarded-Groups
-    # Grup IdP -> peran. Peran tertinggi yang menang. Setiap grup di sini harus
-    # ada juga di allowed_groups pada konfigurasi oauth2-proxy.
+    # Opsional, disarankan bila server dipakai bersama: nama env berisi rahasia
+    # (min. 32 karakter) yang harus dikirim nginx lewat X-Artex-Proxy-Secret.
+    # shared_secret_env: ARTEX_PROXY_SECRET
+    # Grup IdP -> peran. Peran tertinggi yang menang; identitas tanpa grup di
+    # daftar ini tidak mendapat akses. Setiap grup di sini harus ada juga di
+    # allowed_groups pada konfigurasi oauth2-proxy.
     # Entra ID: isi dengan Object ID grup, bukan namanya.
     group_role_map:
       soc-admin: admin
       soc-lead: approver
       soc-analyst: viewer
+      soc-pengawas: regulator   # OJK/BI/BSSN: hanya Portal Pengawas
