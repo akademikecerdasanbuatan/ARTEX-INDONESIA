@@ -107,6 +107,20 @@ def test_stop_kills_the_running_tool_and_keeps_its_results(armed, tmp_path):
         assert not os.path.exists(stat) or open(stat).read().split()[2] == "Z"
 
 
+@pytest.mark.skipif(os.name != "posix", reason="memakai setsid")
+def test_a_child_that_escapes_the_kill_does_not_hold_the_run(armed, monkeypatch):
+    from artex_id.workers import base
+    monkeypatch.setattr(base, "_DRAIN_SECONDS", 1.0)
+    orch = armed("import subprocess,sys,time\n"
+                 "print('{\"template-id\":\"lab-8\"}',flush=True)\n"
+                 "subprocess.Popen([sys.executable,'-c','import time;time.sleep(8)'],start_new_session=True)\n"
+                 "time.sleep(60)")
+    monkeypatch.setattr(NUCLEI, "timeout_seconds", lambda a, rps: 1.0)
+    start = time.monotonic()
+    orch._handle(_act())
+    assert time.monotonic() - start < 6 and len(orch.evidence.all()) == 1
+
+
 def test_tool_stops_when_the_authorization_ends(armed, roe):
     orch = armed("import time; time.sleep(60)")
     roe.valid_until = (datetime.now(timezone.utc) + timedelta(seconds=1.5)).isoformat()

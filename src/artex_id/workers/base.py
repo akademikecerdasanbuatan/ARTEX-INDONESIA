@@ -30,6 +30,7 @@ from ..models import ActionRequest, ActionResult, RiskTier
 from ..pii import mask_text
 
 _POLL_SECONDS = 0.5      # how soon a running tool notices a STOP
+_DRAIN_SECONDS = 10.0    # how long to wait for a killed tool's last output
 MAX_OUTPUT = 20_000
 
 
@@ -108,13 +109,16 @@ def _execute(argv: list[str], timeout: float, should_stop: Callable[[], str]) ->
             try:
                 out, err = proc.communicate(timeout=_POLL_SECONDS)
                 return out or "", err or "", proc.returncode, aborted
-            except subprocess.TimeoutExpired:
-                if aborted:
-                    continue                     # killed; collecting the last output
+            except subprocess.TimeoutExpired as exc:
+                if aborted:                      # killed; collecting the last output
+                    if time.monotonic() < deadline:
+                        continue
+                    return _text(exc.output), _text(exc.stderr), -1, aborted
                 aborted = should_stop() or (
                     f"melewati batas waktu {timeout:.0f} detik" if time.monotonic() > deadline else "")
                 if aborted:
                     _kill(proc, posix)
+                    deadline = time.monotonic() + _DRAIN_SECONDS
     except BaseException:
         _kill(proc, posix)                       # never leave a tool running unattended
         raise
@@ -124,7 +128,13 @@ def _kill(proc: subprocess.Popen, posix: bool) -> None:
     try:
         if posix:
             os.killpg(proc.pid, signal.SIGKILL)
-        else:
+        else:                                    # proc.kill() would leave its children running
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                           capture_output=True, timeout=_DRAIN_SECONDS)
             proc.kill()
-    except (ProcessLookupError, PermissionError):
-        pass                                     # already finished
+    except (OSError, subprocess.TimeoutExpired):
+        proc.kill()                              # no-op when it already finished
+
+
+def _text(data: str | bytes | None) -> str:
+    return data.decode("utf-8", "replace") if isinstance(data, bytes) else data or ""
