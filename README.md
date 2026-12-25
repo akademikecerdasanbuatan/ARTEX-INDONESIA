@@ -243,7 +243,9 @@ Detail & cakupan: `docs/FASE5.md`.
 
 ## Memakai dengan aman
 
-1. Isi `config/engagement.example.yaml` dari surat tugas Anda.
+1. Salin `config/engagement.example.yaml` ke `config/engagement.yaml`, lalu isi
+   salinannya dari surat tugas Anda. Jangan mengisi berkas contohnya: berkas itu
+   ikut ter-commit, sedangkan salinannya diabaikan git.
 2. Tuntaskan checklist di `docs/COMPLIANCE-MAPPING.md §4`.
 3. Jalankan dulu dry-run (`armed=False`).
 4. Minta penandatangan surat tugas menandatangani RoE dengan kuncinya

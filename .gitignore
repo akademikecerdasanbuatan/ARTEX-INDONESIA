@@ -2,6 +2,8 @@
 __pycache__/
 *.py[cod]
 *.egg-info/
+build/
+dist/
 .venv/
 venv/
 
@@ -9,22 +11,40 @@ venv/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
 
 # Runtime / engagement artifacts (never commit real data)
 *.jsonl
-*.pem
-*.key
-*.pub
+*.cef
 STOP
 workdir/
 artexid_*/
 
-# Local secrets & real configs (keep only *.example.*)
-config/console_users.yaml
-config/engagement.yaml
+# Keys, certificates, signatures
 *.pem
+*.key
+*.pub
+*.crt
+*.p12
+*.pfx
 *.sig
+
+# Real configs: everything in config/ is ignored except examples, demos and
+# sector profiles, because a real RoE names the client and its systems.
+config/*
+!config/*.example.yaml
+!config/demo*.yaml
+!config/profiles/
+deploy/**/*.cfg
+deploy/**/*.conf
+deploy/**/*.service
 .env
+.env.*
+!.env.example
 
 # OS
 .DS_Store
+Thumbs.db
+desktop.ini
