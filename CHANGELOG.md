@@ -14,6 +14,11 @@ eksploitasi**.
 ---
 
 ## [Belum dirilis]
+### Changed
+- README, `ARCHITECTURE.md`, dan halaman depan tidak lagi menyebut platform
+  "otonom", "teregulasi", atau "diawasi oleh OJK / BI / BSSN". Ketiga lembaga
+  belum menyetujui, menilai, atau merekomendasikan proyek ini (issue #9).
+
 ### Security (sisa temuan tinjauan aplikasi web)
 - Approval: `granted` hanya menerima boolean JSON (teks `"false"` dulu dibaca
   sebagai setuju), keputusan pertama tidak bisa ditimpa (409), dan tidak ada

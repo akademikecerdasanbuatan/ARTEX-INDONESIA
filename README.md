@@ -1,8 +1,11 @@
 # ARTEX-INDONESIA (ARTEX-ID)
 
-**Platform alat pengujian penetrasi otonom berbasis agen AI,
-terotorisasi dan teregulasi untuk sektor jasa keuangan
-di Indonesia serta diawasi oleh OJK / BI / BSSN.**
+**Platform orkestrasi pengujian penetrasi berbantuan agen AI untuk
+sektor jasa keuangan Indonesia: berizin tertulis, dengan keputusan
+di tangan manusia.**
+
+Rancangannya mengacu pada ketentuan OJK, BI, dan BSSN. Ketiga lembaga
+**belum menyetujui, menilai, atau merekomendasikan** proyek ini.
 
 Struktur ARTEX-ID (planner, parallel workers, traffic capture,
 human approval, konsol yang dapat diperiksa) dengan posisi desain
